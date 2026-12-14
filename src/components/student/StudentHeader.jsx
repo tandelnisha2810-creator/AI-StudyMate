@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { onAuthStateChanged } from "firebase/auth";
+import ThemeToggle from "../ThemeToggle";
 
 import { auth } from "../../config/firebase";
 
@@ -96,6 +97,7 @@ function StudentHeader() {
         ======================================= */}
 
         <div className="flex items-center gap-3">
+          <ThemeToggle id="themeToggle" />
 
           {/* ====================================
               NOTIFICATION

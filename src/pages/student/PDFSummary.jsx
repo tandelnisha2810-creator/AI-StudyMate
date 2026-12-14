@@ -1,1520 +1,1361 @@
-import { useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { jsPDF } from "jspdf";
+
 import {
-  FileText,
   Upload,
-  Search,
+  FileText,
+  Clock3,
+  BookOpen,
+  Eye,
   Trash2,
   Download,
-  Eye,
-  Copy,
-  Check,
-  Sparkles,
-  Clock,
-  File,
-  X,
-  MoreVertical,
-  Edit3,
-  RefreshCw,
-  BookOpen,
   CheckCircle2,
+  AlertCircle,
   Loader2,
+  Sparkles,
+  Lightbulb,
+  Tags,
+  X,
   ChevronRight,
-  FileCheck2,
-  Plus,
+  RefreshCw,
+  Search,
 } from "lucide-react";
 
+import {
+  uploadPdf,
+  getPdfSummaries,
+  getPdfStats,
+  deletePdf,
+} from "../../services/pdfSummaryServices";
 
-/* =====================================================
-   SAMPLE DOCUMENTS
-===================================================== */
+import "./PDFSummary.css";
 
-const initialDocuments = [
-  {
-    id: 1,
-    name: "React_Complete_Guide.pdf",
-    size: "2.4 MB",
-    pages: 42,
-    date: "Today, 10:30 AM",
-    status: "Completed",
-    summary:
-      "React is a JavaScript library used for building user interfaces. It uses components, props, state, hooks, and a virtual DOM to create interactive applications.",
-  },
-  {
-    id: 2,
-    name: "JavaScript_Interview_Notes.pdf",
-    size: "1.8 MB",
-    pages: 28,
-    date: "Yesterday, 04:20 PM",
-    status: "Completed",
-    summary:
-      "This document covers important JavaScript interview concepts including closures, promises, async/await, hoisting, prototypes, array methods, and ES6 features.",
-  },
-  {
-    id: 3,
-    name: "Database_Management.pdf",
-    size: "3.1 MB",
-    pages: 65,
-    date: "Aug 20, 2026",
-    status: "Processing",
-    summary: "",
-  },
-];
+/*
+==================================================
+HELPERS
+==================================================
+*/
 
+const formatFileSize = (bytes = 0) => {
+  if (!bytes) {
+    return "0 KB";
+  }
 
-/* =====================================================
-   MAIN COMPONENT
-===================================================== */
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
 
-function PDFSummary() {
+  if (bytes < 1024 * 1024) {
+    return `${(
+      bytes / 1024
+    ).toFixed(1)} KB`;
+  }
 
-  const fileInputRef = useRef(null);
+  return `${(
+    bytes /
+    (1024 * 1024)
+  ).toFixed(1)} MB`;
+};
 
-  const [documents, setDocuments] =
-    useState(initialDocuments);
+const formatDate = (date) => {
+  if (!date) {
+    return "Just now";
+  }
 
-  const [selectedDocument, setSelectedDocument] =
-    useState(initialDocuments[0]);
+  return new Date(
+    date
+  ).toLocaleDateString(
+    "en-IN",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }
+  );
+};
 
-  const [search, setSearch] = useState("");
+/*
+==================================================
+COMPONENT
+==================================================
+*/
 
-  const [isDragging, setIsDragging] =
-    useState(false);
+const PDFSummary = () => {
+  const fileInputRef =
+    useRef(null);
 
-  const [uploading, setUploading] =
-    useState(false);
+  const [pdfs, setPdfs] =
+    useState([]);
 
-  const [summarizing, setSummarizing] =
-    useState(false);
-
-  const [showViewer, setShowViewer] =
-    useState(false);
-
-  const [copied, setCopied] =
-    useState(false);
-
-  const [editing, setEditing] =
-    useState(false);
-
-  const [editedSummary, setEditedSummary] =
+  const [librarySearch, setLibrarySearch] =
     useState("");
 
+  const [stats, setStats] =
+    useState({
+      totalPdfs: 0,
+      summarized: 0,
+      processing: 0,
+      pagesStudied: 0,
+    });
 
-  /* =====================================================
-     FILTER DOCUMENTS
-  ===================================================== */
+  const [
+    selectedPdf,
+    setSelectedPdf,
+  ] = useState(null);
 
-  const filteredDocuments = documents.filter((document) =>
-    document.name
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+  const [
+    loading,
+    setLoading,
+  ] = useState(true);
 
+  const [
+    uploading,
+    setUploading,
+  ] = useState(false);
 
-  /* =====================================================
-     FILE UPLOAD
-  ===================================================== */
+  const [
+    deleting,
+    setDeleting,
+  ] = useState(false);
 
-  const handleFile = (file) => {
+  const [
+    dragActive,
+    setDragActive,
+  ] = useState(false);
 
-    if (!file) return;
+  const [
+    error,
+    setError,
+  ] = useState("");
 
+  /*
+  ==================================================
+  LOAD DATA
+  ==================================================
+  */
 
-    if (file.type !== "application/pdf") {
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-      alert("Please upload a PDF file.");
-
-      return;
-
-    }
-
-
-    setUploading(true);
-
-
-    setTimeout(() => {
-
-      const newDocument = {
-        id: Date.now(),
-        name: file.name,
-        size: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-        pages: "--",
-        date: "Just now",
-        status: "Uploaded",
-        summary: "",
-      };
-
-
-      setDocuments((prev) => [
-        newDocument,
-        ...prev,
+      const [
+        pdfResponse,
+        statsResponse,
+      ] = await Promise.all([
+        getPdfSummaries(),
+        getPdfStats(),
       ]);
 
-      setSelectedDocument(newDocument);
+      const pdfList =
+        pdfResponse?.pdfs || [];
 
-      setUploading(false);
+      const serverStats =
+        statsResponse?.stats || {};
 
-    }, 1200);
+      setPdfs(pdfList);
 
-  };
+      setStats({
+        totalPdfs:
+          serverStats.totalPdfs || 0,
 
+        summarized:
+          serverStats.summarized || 0,
 
-  /* =====================================================
-     FILE INPUT
-  ===================================================== */
+        processing:
+          serverStats.processing || 0,
 
-  const handleFileInput = (event) => {
+        pagesStudied:
+          serverStats.pagesStudied || 0,
+      });
 
-    const file = event.target.files?.[0];
+      /*
+      ----------------------------------------------
+      KEEP SELECTED PDF
+      ----------------------------------------------
+      */
 
-    handleFile(file);
+      if (selectedPdf) {
+        const updatedSelected =
+          pdfList.find(
+            (pdf) =>
+              String(pdf._id) ===
+              String(
+                selectedPdf._id
+              )
+          );
 
-  };
-
-
-  /* =====================================================
-     DRAG & DROP
-  ===================================================== */
-
-  const handleDrop = (event) => {
-
-    event.preventDefault();
-
-    setIsDragging(false);
-
-    const file = event.dataTransfer.files?.[0];
-
-    handleFile(file);
-
-  };
-
-
-  /* =====================================================
-     SUMMARIZE
-  ===================================================== */
-
-  const generateSummary = () => {
-
-    if (!selectedDocument) return;
-
-
-    setSummarizing(true);
-
-
-    setTimeout(() => {
-
-      const generatedSummary =
-        "This PDF contains important academic information. AI StudyMate analyzed the document and identified the main concepts, important definitions, key points, and practical examples. The document can be reviewed section by section for better understanding and exam preparation.";
-
-
-      const updatedDocument = {
-        ...selectedDocument,
-        status: "Completed",
-        summary: generatedSummary,
-      };
-
-
-      setDocuments((prev) =>
-        prev.map((doc) =>
-          doc.id === selectedDocument.id
-            ? updatedDocument
-            : doc
-        )
+        setSelectedPdf(
+          updatedSelected ||
+            (pdfList.length
+              ? pdfList[0]
+              : null)
+        );
+      } else if (
+        pdfList.length
+      ) {
+        setSelectedPdf(
+          pdfList[0]
+        );
+      }
+    } catch (err) {
+      console.error(
+        "PDF loading error:",
+        err
       );
 
-
-      setSelectedDocument(updatedDocument);
-
-      setSummarizing(false);
-
-    }, 1800);
-
+      setError(
+        err.message ||
+          "Failed to load PDF data."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
+  /*
+  ==================================================
+  INITIAL LOAD
+  ==================================================
+  */
 
-  /* =====================================================
-     DELETE
-  ===================================================== */
+  useEffect(() => {
+    loadData();
+  }, []);
 
-  const deleteDocument = (id) => {
+  /*
+  ==================================================
+  UPLOAD
+  ==================================================
+  */
 
-    const remaining =
-      documents.filter(
-        (document) => document.id !== id
-      );
-
-
-    setDocuments(remaining);
-
-
-    if (selectedDocument?.id === id) {
-
-      setSelectedDocument(
-        remaining.length > 0
-          ? remaining[0]
-          : null
-      );
-
+  const processFile = async (
+    file
+  ) => {
+    if (!file) {
+      return;
     }
 
+    try {
+      setUploading(true);
+      setError("");
+
+      const response =
+        await uploadPdf(file);
+
+      const uploadedPdf =
+        response?.pdf;
+
+      if (uploadedPdf) {
+        setSelectedPdf(
+          uploadedPdf
+        );
+      }
+
+      await loadData();
+    } catch (err) {
+      console.error(
+        "PDF upload error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Failed to process PDF."
+      );
+    } finally {
+      setUploading(false);
+    }
   };
 
+  /*
+  ==================================================
+  FILE INPUT
+  ==================================================
+  */
 
-  /* =====================================================
-     COPY SUMMARY
-  ===================================================== */
+  const handleFileChange = (
+    event
+  ) => {
+    const file =
+      event.target.files?.[0];
 
-  const copySummary = async () => {
+    if (file) {
+      processFile(file);
+    }
 
-    if (!selectedDocument?.summary) return;
-
-    await navigator.clipboard.writeText(
-      selectedDocument.summary
-    );
-
-    setCopied(true);
-
-    setTimeout(() => {
-      setCopied(false);
-    }, 1500);
-
+    event.target.value = "";
   };
 
+  /*
+  ==================================================
+  OPEN FILE PICKER
+  ==================================================
+  */
 
-  /* =====================================================
-     SAVE EDITED SUMMARY
-  ===================================================== */
+  const openFilePicker = () => {
+    if (uploading) {
+      return;
+    }
 
-  const saveSummary = () => {
+    fileInputRef.current?.click();
+  };
 
-    const updatedDocument = {
-      ...selectedDocument,
-      summary: editedSummary,
+  /*
+  ==================================================
+  DRAG EVENTS
+  ==================================================
+  */
+
+  const handleDragOver = (
+    event
+  ) => {
+    event.preventDefault();
+
+    setDragActive(true);
+  };
+
+  const handleDragLeave = (
+    event
+  ) => {
+    event.preventDefault();
+
+    setDragActive(false);
+  };
+
+  const handleDrop = (
+    event
+  ) => {
+    event.preventDefault();
+
+    setDragActive(false);
+
+    if (uploading) {
+      return;
+    }
+
+    const file =
+      event.dataTransfer.files?.[0];
+
+    if (file) {
+      processFile(file);
+    }
+  };
+
+  /*
+  ==================================================
+  DELETE
+  ==================================================
+  */
+
+  const handleDelete = async (
+    pdf
+  ) => {
+    if (!pdf?._id) {
+      return;
+    }
+
+    const confirmed =
+      window.confirm(
+        `Delete "${pdf.originalName}"?`
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setDeleting(true);
+      setError("");
+
+      await deletePdf(
+        pdf._id
+      );
+
+      setSelectedPdf(null);
+
+      await loadData();
+    } catch (err) {
+      console.error(
+        "Delete PDF error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Failed to delete PDF."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  /*
+  ==================================================
+  DOWNLOAD AI SUMMARY
+  ==================================================
+  */
+
+  const handleDownloadSummary = (pdf) => {
+    if (!pdf || pdf.status !== "completed") return;
+
+    // Build a real, readable PDF with consistent headings, wrapping and page breaks.
+    const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 18;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 20;
+
+    const safeText = (value) => String(value ?? "")
+      .replace(/[•●▪■]/g, "-")
+      .replace(/[—–]/g, "-")
+      .replace(/[^\x00-\xFF]/g, " ")
+      .trim();
+
+    const ensureSpace = (height) => {
+      if (y + height > pageHeight - margin) {
+        doc.addPage();
+        y = margin;
+      }
     };
 
+    const addWrappedText = (value, { size = 10, lineHeight = 5, color = [55, 65, 81], indent = 0 } = {}) => {
+      const text = safeText(value);
+      if (!text) return;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(size);
+      doc.setTextColor(...color);
+      const lines = doc.splitTextToSize(text, contentWidth - indent);
+      ensureSpace(lines.length * lineHeight + 2);
+      doc.text(lines, margin + indent, y);
+      y += lines.length * lineHeight + 2;
+    };
 
-    setDocuments((prev) =>
-      prev.map((doc) =>
-        doc.id === selectedDocument.id
-          ? updatedDocument
-          : doc
-      )
-    );
+    const addSectionHeading = (heading) => {
+      ensureSpace(13);
+      y += 3;
+      doc.setFillColor(243, 240, 255);
+      doc.roundedRect(margin, y - 5, contentWidth, 9, 2, 2, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(91, 53, 245);
+      doc.text(heading, margin + 3, y + 1);
+      y += 10;
+    };
 
+    // Header
+    doc.setFillColor(91, 53, 245);
+    doc.roundedRect(margin, y - 8, contentWidth, 25, 3, 3, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(17);
+    doc.setTextColor(255, 255, 255);
+    doc.text("AI StudyMate", margin + 5, y + 1);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text("PDF Study Summary", margin + 5, y + 9);
+    y += 25;
 
-    setSelectedDocument(updatedDocument);
+    addWrappedText(pdf.originalName || "Study material", { size: 14, lineHeight: 7, color: [23, 32, 51] });
+    addWrappedText(`Pages: ${pdf.pages || "Not available"}    Generated: ${formatDate(pdf.createdAt)}`, { size: 9, lineHeight: 4, color: [107, 114, 128] });
 
-    setEditing(false);
+    addSectionHeading("SUMMARY");
+    addWrappedText(pdf.summary || "No summary available.", { size: 10, lineHeight: 5.2 });
 
+    addSectionHeading("IMPORTANT POINTS");
+    if (pdf.importantPoints?.length) {
+      pdf.importantPoints.forEach((point, index) => {
+        addWrappedText(`${index + 1}. ${point}`, { size: 10, lineHeight: 5, indent: 1 });
+      });
+    } else {
+      addWrappedText("No important points available.");
+    }
+
+    addSectionHeading("KEY TOPICS");
+    if (pdf.keyTopics?.length) {
+      pdf.keyTopics.forEach((topic) => addWrappedText(`- ${topic}`, { size: 10, lineHeight: 5, indent: 1 }));
+    } else {
+      addWrappedText("No key topics available.");
+    }
+
+    // Add a small footer on every page.
+    const pageCount = doc.getNumberOfPages();
+    for (let page = 1; page <= pageCount; page += 1) {
+      doc.setPage(page);
+      doc.setDrawColor(229, 231, 235);
+      doc.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(130, 140, 155);
+      doc.text("Generated by AI StudyMate", margin, pageHeight - 7);
+      doc.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 7, { align: "right" });
+    }
+
+    const safeName = (pdf.originalName || "pdf-summary")
+      .replace(/\.pdf$/i, "")
+      .replace(/[^a-z0-9-_ ]/gi, "")
+      .trim() || "pdf-summary";
+    doc.save(`${safeName}-summary.pdf`);
   };
 
+  /*
+  ==================================================
+  STATUS
+  ==================================================
+  */
 
-  /* =====================================================
-     DOWNLOAD SUMMARY
-  ===================================================== */
+  const getStatus = (
+    status
+  ) => {
+    if (
+      status ===
+      "completed"
+    ) {
+      return {
+        text: "Completed",
+        className:
+          "pdf-status completed",
+        icon: (
+          <CheckCircle2
+            size={13}
+          />
+        ),
+      };
+    }
 
-  const downloadSummary = () => {
+    if (
+      status ===
+      "processing"
+    ) {
+      return {
+        text: "Processing",
+        className:
+          "pdf-status processing",
+        icon: (
+          <Loader2
+            size={13}
+            className="spin"
+          />
+        ),
+      };
+    }
 
-    if (!selectedDocument?.summary) return;
-
-
-    const content = `
-AI StudyMate
-PDF Summary
-
-Document:
-${selectedDocument.name}
-
-Generated:
-${selectedDocument.date}
-
-Summary:
-${selectedDocument.summary}
-`;
-
-
-    const blob = new Blob(
-      [content],
-      { type: "text/plain" }
-    );
-
-
-    const url =
-      URL.createObjectURL(blob);
-
-
-    const link =
-      document.createElement("a");
-
-
-    link.href = url;
-
-    link.download =
-      `${selectedDocument.name.replace(
-        ".pdf",
-        ""
-      )}_Summary.txt`;
-
-
-    link.click();
-
-
-    URL.revokeObjectURL(url);
-
+    return {
+      text: "Failed",
+      className:
+        "pdf-status failed",
+      icon: (
+        <AlertCircle
+          size={13}
+        />
+      ),
+    };
   };
 
+  /*
+  ==================================================
+  RENDER
+  ==================================================
+  */
 
   return (
+    <div className="pdf-page">
+      <div className="pdf-container">
 
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* ======================================
+            HEADER
+        ====================================== */}
 
+        <div className="pdf-header">
+          <div>
+            <div className="pdf-eyebrow">
+              <span className="eyebrow-icon">
+                <Sparkles size={15} />
+              </span>
 
-      {/* =================================================
-          PAGE HEADER
-      ================================================= */}
-
-      <motion.div
-        initial={{
-          opacity: 0,
-          y: 15,
-        }}
-        animate={{
-          opacity: 1,
-          y: 0,
-        }}
-        className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"
-      >
-
-        <div>
-
-          <div className="flex items-center gap-2">
-
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-md">
-              <Sparkles size={18} />
+              AI POWERED LEARNING
             </div>
 
-            <p className="text-xs font-bold tracking-wider text-indigo-600">
-              AI POWERED LEARNING
-            </p>
+            <h1>
+              AI PDF Summary
+            </h1>
 
+            <p>
+              Upload your study materials
+              and let AI turn long PDFs into
+              clear, easy-to-understand
+              summaries.
+            </p>
           </div>
 
+          <button
+            className="upload-top-btn"
+            onClick={
+              openFilePicker
+            }
+            disabled={uploading}
+          >
+            {uploading ? (
+              <>
+                <Loader2
+                  size={17}
+                  className="spin"
+                />
 
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
-            AI PDF Summary
-          </h1>
+                Analyzing...
+              </>
+            ) : (
+              <>
+                <Upload size={17} />
 
+                Upload PDF
+              </>
+            )}
+          </button>
 
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Upload your study materials and let AI turn long PDFs
-            into clear, easy-to-understand summaries.
-          </p>
-
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            onChange={
+              handleFileChange
+            }
+            hidden
+          />
         </div>
 
+        {/* ======================================
+            ERROR
+        ====================================== */}
 
-        {/* Upload Button */}
+        {error && (
+          <div className="pdf-error">
+            <AlertCircle
+              size={18}
+            />
 
-        <button
-          onClick={() =>
-            fileInputRef.current?.click()
-          }
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:shadow-xl"
-        >
-
-          <Plus size={18} />
-
-          Upload PDF
-
-        </button>
-
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,application/pdf"
-          onChange={handleFileInput}
-          className="hidden"
-        />
-
-      </motion.div>
-
-
-      {/* =================================================
-          STATISTICS
-      ================================================= */}
-
-      <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
-        <StatCard
-          icon={FileText}
-          title="Total PDFs"
-          value={documents.length}
-        />
-
-        <StatCard
-          icon={FileCheck2}
-          title="Summarized"
-          value={
-            documents.filter(
-              (doc) => doc.status === "Completed"
-            ).length
-          }
-        />
-
-        <StatCard
-          icon={Clock}
-          title="Processing"
-          value={
-            documents.filter(
-              (doc) =>
-                doc.status === "Processing"
-            ).length
-          }
-        />
-
-        <StatCard
-          icon={BookOpen}
-          title="Pages Studied"
-          value="135"
-        />
-
-      </div>
-
-
-      {/* =================================================
-          UPLOAD AREA
-      ================================================= */}
-
-      <motion.div
-        initial={{
-          opacity: 0,
-          y: 20,
-        }}
-        animate={{
-          opacity: 1,
-          y: 0,
-        }}
-        transition={{
-          delay: 0.15,
-        }}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={() =>
-          setIsDragging(false)
-        }
-        onDrop={handleDrop}
-        className={`mt-7 rounded-3xl border-2 border-dashed p-8 text-center transition-all sm:p-10 ${
-          isDragging
-            ? "border-indigo-500 bg-indigo-50"
-            : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/30"
-        }`}
-      >
-
-        {uploading ? (
-
-          <div className="mx-auto max-w-md">
-
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-
-              <Loader2
-                size={26}
-                className="animate-spin"
-              />
-
-            </div>
-
-            <h3 className="mt-4 font-bold text-slate-900">
-              Uploading your PDF...
-            </h3>
-
-            <p className="mt-2 text-sm text-slate-500">
-              Please wait while your document is uploaded.
-            </p>
-
-            <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100">
-
-              <motion.div
-                initial={{
-                  width: "0%",
-                }}
-                animate={{
-                  width: "100%",
-                }}
-                transition={{
-                  duration: 1.1,
-                }}
-                className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-purple-600"
-              />
-
-            </div>
-
-          </div>
-
-        ) : (
-
-          <>
-
-            <motion.div
-              animate={
-                isDragging
-                  ? {
-                      scale: 1.08,
-                      y: -5,
-                    }
-                  : {
-                      scale: 1,
-                      y: 0,
-                    }
-              }
-              className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-50 to-purple-50 text-indigo-600"
-            >
-
-              <Upload size={28} />
-
-            </motion.div>
-
-
-            <h3 className="mt-5 text-lg font-bold text-slate-900">
-              Drop your PDF here
-            </h3>
-
-
-            <p className="mt-2 text-sm text-slate-500">
-              or choose a file from your computer
-            </p>
-
+            <span>
+              {error}
+            </span>
 
             <button
               onClick={() =>
-                fileInputRef.current?.click()
+                setError("")
               }
-              className="mt-5 rounded-xl border border-indigo-200 bg-white px-5 py-2.5 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {/* ======================================
+            STATS
+        ====================================== */}
+
+        <div className="pdf-stats">
+
+          <div className="stat-card">
+            <div>
+              <span>
+                Total PDFs
+              </span>
+
+              <strong>
+                {stats.totalPdfs}
+              </strong>
+            </div>
+
+            <div className="stat-icon">
+              <FileText
+                size={21}
+              />
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div>
+              <span>
+                Summarized
+              </span>
+
+              <strong>
+                {stats.summarized}
+              </strong>
+            </div>
+
+            <div className="stat-icon">
+              <CheckCircle2
+                size={21}
+              />
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div>
+              <span>
+                Processing
+              </span>
+
+              <strong>
+                {stats.processing}
+              </strong>
+            </div>
+
+            <div className="stat-icon">
+              <Clock3
+                size={21}
+              />
+            </div>
+          </div>
+
+          <div className="stat-card">
+            <div>
+              <span>
+                Pages Studied
+              </span>
+
+              <strong>
+                {stats.pagesStudied}
+              </strong>
+            </div>
+
+            <div className="stat-icon">
+              <BookOpen
+                size={21}
+              />
+            </div>
+          </div>
+
+        </div>
+
+        {/* ======================================
+            UPLOAD AREA
+        ====================================== */}
+
+        <div
+          className={`pdf-upload-box ${
+            dragActive
+              ? "drag-active"
+              : ""
+          }`}
+          onDragOver={
+            handleDragOver
+          }
+          onDragLeave={
+            handleDragLeave
+          }
+          onDrop={
+            handleDrop
+          }
+        >
+          <div className="upload-big-icon">
+            {uploading ? (
+              <Loader2
+                size={30}
+                className="spin"
+              />
+            ) : (
+              <Upload
+                size={30}
+              />
+            )}
+          </div>
+
+          <h3>
+            {uploading
+              ? "AI is analyzing your PDF..."
+              : dragActive
+              ? "Drop your PDF here"
+              : "Drop your PDF here"}
+          </h3>
+
+          <p>
+            {uploading
+              ? "Reading document, extracting important concepts and generating summary."
+              : "or choose a file from your computer"}
+          </p>
+
+          {!uploading && (
+            <button
+              className="browse-btn"
+              onClick={
+                openFilePicker
+              }
             >
               Browse PDF
             </button>
+          )}
 
+          <small>
+            Supported format: PDF •
+            Maximum size: 20 MB
+          </small>
+        </div>
 
-            <p className="mt-4 text-xs text-slate-400">
-              Supported format: PDF • Maximum recommended size: 20 MB
-            </p>
+        {/* ======================================
+            MAIN CONTENT
+        ====================================== */}
 
-          </>
+        <div className="pdf-content">
 
-        )}
+          {/* ====================================
+              PDF LIBRARY
+          ==================================== */}
 
-      </motion.div>
+          <div className="pdf-library">
 
-
-      {/* =================================================
-          MAIN CONTENT
-      ================================================= */}
-
-      <div className="mt-8 grid gap-6 lg:grid-cols-5">
-
-
-        {/* =================================================
-            DOCUMENT LIST
-        ================================================= */}
-
-        <motion.section
-          initial={{
-            opacity: 0,
-            x: -15,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            delay: 0.2,
-          }}
-          className="rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-2"
-        >
-
-          <div className="border-b border-slate-100 p-5">
-
-            <div className="flex items-center justify-between">
-
+            <div className="section-heading">
               <div>
-
-                <p className="text-xs font-bold tracking-wider text-indigo-600">
+                <span>
                   YOUR DOCUMENTS
-                </p>
+                </span>
 
-                <h2 className="mt-1 text-xl font-black text-slate-900">
+                <h2>
                   PDF Library
                 </h2>
-
               </div>
 
-
-              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-600">
-                {documents.length} PDFs
-              </span>
-
+              <div className="pdf-count">
+                {pdfs.length} PDFs
+              </div>
             </div>
 
-
-            {/* Search */}
-
-            <div className="relative mt-4">
-
-              <Search
-                size={17}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-
-              <input
-                value={search}
-                onChange={(e) =>
-                  setSearch(e.target.value)
-                }
-                placeholder="Search PDFs..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-
-            </div>
-
-          </div>
-
-
-          {/* Documents */}
-
-          <div className="max-h-[520px] overflow-y-auto p-3">
-
-            {filteredDocuments.length === 0 ? (
-
-              <div className="py-12 text-center">
-
-                <FileText
-                  size={35}
-                  className="mx-auto text-slate-300"
+            <div className="library-toolbar">
+              <div className="library-search">
+                <Search size={16} />
+                <input
+                  type="search"
+                  value={librarySearch}
+                  onChange={(event) => setLibrarySearch(event.target.value)}
+                  placeholder="Search your PDFs..."
+                  aria-label="Search PDF library"
                 />
-
-                <p className="mt-3 text-sm font-semibold text-slate-500">
-                  No PDFs found
-                </p>
-
+                {librarySearch && (
+                  <button type="button" onClick={() => setLibrarySearch("")} aria-label="Clear search">
+                    <X size={14} />
+                  </button>
+                )}
               </div>
+              <span className="library-hint">Your study materials</span>
+            </div>
 
-            ) : (
+            <div className="library-list">
 
-              <div className="space-y-2">
+              {loading ? (
+                <div className="empty-state">
+                  <Loader2
+                    size={28}
+                    className="spin"
+                  />
 
-                {filteredDocuments.map(
-                  (document) => (
+                  <p>
+                    Loading your PDFs...
+                  </p>
+                </div>
+              ) : pdfs.length === 0 ? (
+                <div className="empty-state">
+                  <FileText
+                    size={34}
+                  />
 
-                    <DocumentCard
-                      key={document.id}
-                      document={document}
-                      active={
-                        selectedDocument?.id ===
-                        document.id
-                      }
-                      onClick={() =>
-                        setSelectedDocument(
-                          document
-                        )
-                      }
-                      onDelete={() =>
-                        deleteDocument(
-                          document.id
-                        )
-                      }
-                    />
+                  <h3>
+                    No PDFs yet
+                  </h3>
 
+                  <p>
+                    Upload your first
+                    study material to
+                    generate an AI
+                    summary.
+                  </p>
+                </div>
+              ) : (
+                pdfs
+                  .filter((pdf) =>
+                    (pdf.originalName || "")
+                      .toLowerCase()
+                      .includes(librarySearch.trim().toLowerCase())
                   )
+                  .map(
+                  (pdf) => {
+                    const status =
+                      getStatus(
+                        pdf.status
+                      );
+
+                    const active =
+                      selectedPdf &&
+                      String(
+                        selectedPdf._id
+                      ) ===
+                        String(
+                          pdf._id
+                        );
+
+                    return (
+                      <button
+                        key={
+                          pdf._id
+                        }
+                        className={`pdf-item ${
+                          active
+                            ? "active"
+                            : ""
+                        }`}
+                        onClick={() =>
+                          setSelectedPdf(
+                            pdf
+                          )
+                        }
+                      >
+                        <div className="pdf-item-icon">
+                          <FileText
+                            size={19}
+                          />
+                        </div>
+
+                        <div className="pdf-item-info">
+                          <strong>
+                            {
+                              pdf.originalName
+                            }
+                          </strong>
+
+                          <span>
+                            {formatFileSize(
+                              pdf.fileSize
+                            )}
+
+                            {" • "}
+
+                            {pdf.pages ||
+                              "--"}{" "}
+                            pages
+                          </span>
+
+                          <div
+                            className={
+                              status.className
+                            }
+                          >
+                            {
+                              status.icon
+                            }
+
+                            {
+                              status.text
+                            }
+                          </div>
+                        </div>
+
+                        <ChevronRight
+                          size={17}
+                        />
+                      </button>
+                    );
+                  }
+                )
+              )}
+
+              {!loading && pdfs.length > 0 &&
+                !pdfs.some((pdf) =>
+                  (pdf.originalName || "")
+                    .toLowerCase()
+                    .includes(librarySearch.trim().toLowerCase())
+                ) && (
+                  <div className="library-no-results">
+                    <Search size={22} />
+                    <strong>No matching PDFs</strong>
+                    <span>Try another file name.</span>
+                  </div>
                 )}
 
-              </div>
+            </div>
+          </div>
 
+          {/* ====================================
+              DETAIL
+          ==================================== */}
+
+          <div className="pdf-detail">
+
+            {selectedPdf ? (
+              <>
+                {/* DETAIL HEADER */}
+
+                <div className="detail-header">
+
+                  <div className="detail-file">
+                    <div className="detail-file-icon">
+                      <FileText
+                        size={21}
+                      />
+                    </div>
+
+                    <div>
+                      <h2>
+                        {
+                          selectedPdf.originalName
+                        }
+                      </h2>
+
+                      <p>
+                        {
+                          formatFileSize(
+                            selectedPdf.fileSize
+                          )
+                        }
+
+                        {" • "}
+
+                        {
+                          selectedPdf.pages ||
+                            "--"
+                        }{" "}
+                        pages
+
+                        {" • "}
+
+                        {
+                          formatDate(
+                            selectedPdf.createdAt
+                          )
+                        }
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="detail-actions">
+
+                    <button
+                      title="Preview"
+                      onClick={() =>
+                        alert(
+                          "PDF preview can be connected to browser PDF viewer."
+                        )
+                      }
+                    >
+                      <Eye
+                        size={17}
+                      />
+                    </button>
+
+                    <button
+                      title="Delete"
+                      disabled={
+                        deleting
+                      }
+                      onClick={() =>
+                        handleDelete(
+                          selectedPdf
+                        )
+                      }
+                    >
+                      {deleting ? (
+                        <Loader2
+                          size={17}
+                          className="spin"
+                        />
+                      ) : (
+                        <Trash2
+                          size={17}
+                        />
+                      )}
+                    </button>
+
+                  </div>
+                </div>
+
+                {/* PROCESSING */}
+
+                {selectedPdf.status ===
+                  "processing" && (
+                  <div className="processing-box">
+                    <Loader2
+                      size={22}
+                      className="spin"
+                    />
+
+                    <div>
+                      <strong>
+                        AI is analyzing this PDF
+                      </strong>
+
+                      <p>
+                        Extracting content and
+                        generating important
+                        points...
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* FAILED */}
+
+                {selectedPdf.status ===
+                  "failed" && (
+                  <div className="failed-box">
+                    <AlertCircle
+                      size={22}
+                    />
+
+                    <div>
+                      <strong>
+                        PDF processing failed
+                      </strong>
+
+                      <p>
+                        {
+                          selectedPdf.errorMessage ||
+                          "Something went wrong while processing this PDF."
+                        }
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* SUMMARY */}
+
+                {selectedPdf.status ===
+                  "completed" && (
+                  <div className="summary-content">
+
+                    {/* AI SUMMARY */}
+
+                    <section className="summary-card main-summary">
+
+                      <div className="summary-heading-row">
+                        <div className="summary-title">
+                          <div className="summary-title-icon">
+                            <Sparkles size={18} />
+                          </div>
+
+                          <div>
+                            <span>AI GENERATED</span>
+                            <h3>Summary</h3>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="download-summary-btn"
+                          onClick={() => handleDownloadSummary(selectedPdf)}
+                          title="Download AI summary as a PDF file"
+                        >
+                          <Download size={16} />
+                          <span>Download Summary</span>
+                        </button>
+                      </div>
+
+                      <p className="summary-text">
+                        {
+                          selectedPdf.summary ||
+                          "No summary available."
+                        }
+                      </p>
+
+                    </section>
+
+                    {/* IMPORTANT POINTS */}
+
+                    <section className="summary-card">
+
+                      <div className="summary-title">
+                        <div className="summary-title-icon yellow">
+                          <Lightbulb
+                            size={18}
+                          />
+                        </div>
+
+                        <div>
+                          <span>
+                            STUDY SMART
+                          </span>
+
+                          <h3>
+                            Important Points
+                          </h3>
+                        </div>
+                      </div>
+
+                      {selectedPdf
+                        .importantPoints
+                        ?.length ? (
+                        <div className="important-list">
+                          {selectedPdf.importantPoints.map(
+                            (
+                              point,
+                              index
+                            ) => (
+                              <div
+                                className="important-point"
+                                key={
+                                  index
+                                }
+                              >
+                                <div className="point-number">
+                                  {index +
+                                    1}
+                                </div>
+
+                                <p>
+                                  {
+                                    point
+                                  }
+                                </p>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      ) : (
+                        <p className="no-data">
+                          No important points
+                          were generated.
+                        </p>
+                      )}
+
+                    </section>
+
+                    {/* KEY TOPICS */}
+
+                    <section className="summary-card">
+
+                      <div className="summary-title">
+                        <div className="summary-title-icon purple">
+                          <Tags
+                            size={18}
+                          />
+                        </div>
+
+                        <div>
+                          <span>
+                            DOCUMENT OVERVIEW
+                          </span>
+
+                          <h3>
+                            Key Topics
+                          </h3>
+                        </div>
+                      </div>
+
+                      {selectedPdf
+                        .keyTopics
+                        ?.length ? (
+                        <div className="topics">
+                          {selectedPdf.keyTopics.map(
+                            (
+                              topic,
+                              index
+                            ) => (
+                              <span
+                                key={
+                                  index
+                                }
+                              >
+                                {
+                                  topic
+                                }
+                              </span>
+                            )
+                          )}
+                        </div>
+                      ) : (
+                        <p className="no-data">
+                          No key topics
+                          available.
+                        </p>
+                      )}
+
+                    </section>
+
+                    {/* DOCUMENT INFO */}
+
+                    <section className="document-info">
+
+                      <div>
+                        <span>
+                          Document
+                        </span>
+
+                        <strong>
+                          PDF
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span>
+                          Pages
+                        </span>
+
+                        <strong>
+                          {
+                            selectedPdf.pages ||
+                              "--"
+                          }
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span>
+                          Status
+                        </span>
+
+                        <strong className="ready">
+                          Ready
+                        </strong>
+                      </div>
+
+                    </section>
+
+                  </div>
+                )}
+
+              </>
+            ) : (
+              <div className="detail-empty">
+
+                <div className="empty-detail-icon">
+                  <FileText
+                    size={40}
+                  />
+                </div>
+
+                <h2>
+                  Select a PDF
+                </h2>
+
+                <p>
+                  Choose a document from
+                  your PDF Library to view
+                  its AI-generated summary.
+                </p>
+
+                <button
+                  onClick={
+                    openFilePicker
+                  }
+                >
+                  <Upload
+                    size={17}
+                  />
+
+                  Upload PDF
+                </button>
+
+              </div>
             )}
 
           </div>
 
-        </motion.section>
-
-
-        {/* =================================================
-            SUMMARY PANEL
-        ================================================= */}
-
-        <motion.section
-          initial={{
-            opacity: 0,
-            x: 15,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            delay: 0.25,
-          }}
-          className="rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-3"
-        >
-
-          {selectedDocument ? (
-
-            <>
-
-              {/* Summary Header */}
-
-              <div className="border-b border-slate-100 p-5">
-
-                <div className="flex items-start justify-between gap-4">
-
-                  <div className="flex min-w-0 items-start gap-3">
-
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-500">
-
-                      <FileText size={21} />
-
-                    </div>
-
-
-                    <div className="min-w-0">
-
-                      <h2 className="truncate text-base font-bold text-slate-900">
-                        {selectedDocument.name}
-                      </h2>
-
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-
-                        <span>
-                          {selectedDocument.size}
-                        </span>
-
-                        <span>•</span>
-
-                        <span>
-                          {selectedDocument.pages} pages
-                        </span>
-
-                        <span>•</span>
-
-                        <span>
-                          {selectedDocument.date}
-                        </span>
-
-                      </div>
-
-                    </div>
-
-                  </div>
-
-
-                  {/* Actions */}
-
-                  <div className="flex shrink-0 items-center gap-1">
-
-                    <button
-                      onClick={() =>
-                        setShowViewer(true)
-                      }
-                      disabled={
-                        !selectedDocument.summary
-                      }
-                      className="rounded-xl p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      title="View"
-                    >
-                      <Eye size={18} />
-                    </button>
-
-
-                    <button
-                      onClick={() => {
-
-                        setEditing(true);
-
-                        setEditedSummary(
-                          selectedDocument.summary
-                        );
-
-                      }}
-                      disabled={
-                        !selectedDocument.summary
-                      }
-                      className="rounded-xl p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      title="Edit summary"
-                    >
-                      <Edit3 size={17} />
-                    </button>
-
-
-                    <button
-                      onClick={downloadSummary}
-                      disabled={
-                        !selectedDocument.summary
-                      }
-                      className="rounded-xl p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      title="Download"
-                    >
-                      <Download size={18} />
-                    </button>
-
-
-                    <button
-                      onClick={() =>
-                        deleteDocument(
-                          selectedDocument.id
-                        )
-                      }
-                      className="rounded-xl p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-500"
-                      title="Delete"
-                    >
-                      <Trash2 size={17} />
-                    </button>
-
-                  </div>
-
-                </div>
-
-              </div>
-
-
-              {/* Summary Body */}
-
-              <div className="p-5 sm:p-6">
-
-                {selectedDocument.status ===
-                "Completed" ? (
-
-                  <>
-
-                    {/* AI Header */}
-
-                    <div className="flex items-center justify-between">
-
-                      <div className="flex items-center gap-2">
-
-                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white">
-
-                          <Sparkles size={16} />
-
-                        </div>
-
-                        <div>
-
-                          <p className="text-sm font-bold text-slate-900">
-                            AI Generated Summary
-                          </p>
-
-                          <p className="text-[11px] text-slate-400">
-                            Generated by AI StudyMate
-                          </p>
-
-                        </div>
-
-                      </div>
-
-
-                      <div className="flex items-center gap-1">
-
-                        <button
-                          onClick={copySummary}
-                          className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600"
-                        >
-
-                          {copied ? (
-                            <Check size={14} />
-                          ) : (
-                            <Copy size={14} />
-                          )}
-
-                          {copied
-                            ? "Copied"
-                            : "Copy"}
-
-                        </button>
-
-                      </div>
-
-                    </div>
-
-
-                    {/* Summary */}
-
-                    {editing ? (
-
-                      <div className="mt-5">
-
-                        <textarea
-                          value={editedSummary}
-                          onChange={(e) =>
-                            setEditedSummary(
-                              e.target.value
-                            )
-                          }
-                          rows={9}
-                          className="w-full resize-none rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 text-sm leading-7 text-slate-700 outline-none focus:ring-4 focus:ring-indigo-50"
-                        />
-
-
-                        <div className="mt-3 flex justify-end gap-2">
-
-                          <button
-                            onClick={() =>
-                              setEditing(false)
-                            }
-                            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                          >
-                            Cancel
-                          </button>
-
-
-                          <button
-                            onClick={saveSummary}
-                            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-                          >
-                            Save Changes
-                          </button>
-
-                        </div>
-
-                      </div>
-
-                    ) : (
-
-                      <div className="mt-5 rounded-2xl bg-slate-50 p-5">
-
-                        <p className="whitespace-pre-line text-sm leading-7 text-slate-600">
-                          {selectedDocument.summary}
-                        </p>
-
-                      </div>
-
-                    )}
-
-
-                    {/* Key Information */}
-
-                    <div className="mt-5 grid gap-3 sm:grid-cols-3">
-
-                      <InfoBox
-                        label="Document"
-                        value="PDF"
-                      />
-
-                      <InfoBox
-                        label="Pages"
-                        value={
-                          selectedDocument.pages
-                        }
-                      />
-
-                      <InfoBox
-                        label="Status"
-                        value="Ready"
-                      />
-
-                    </div>
-
-                  </>
-
-                ) : (
-
-                  /* Not Summarized */
-
-                  <div className="flex min-h-[350px] flex-col items-center justify-center text-center">
-
-                    <motion.div
-                      animate={{
-                        y: [0, -5, 0],
-                      }}
-                      transition={{
-                        duration: 3,
-                        repeat: Infinity,
-                      }}
-                      className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-50 to-purple-50 text-indigo-600"
-                    >
-
-                      {summarizing ? (
-                        <Loader2
-                          size={27}
-                          className="animate-spin"
-                        />
-                      ) : (
-                        <Sparkles size={27} />
-                      )}
-
-                    </motion.div>
-
-
-                    <h3 className="mt-5 text-lg font-bold text-slate-900">
-
-                      {summarizing
-                        ? "AI is analyzing your PDF..."
-                        : "Ready to summarize"}
-
-                    </h3>
-
-
-                    <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
-
-                      {summarizing
-                        ? "We're extracting important concepts and creating an easy-to-understand summary."
-                        : "Generate an AI-powered summary containing the key concepts, important points, and useful information from this document."}
-
-                    </p>
-
-
-                    {summarizing ? (
-
-                      <div className="mt-6 w-full max-w-sm">
-
-                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-
-                          <motion.div
-                            initial={{
-                              width: "0%",
-                            }}
-                            animate={{
-                              width: "100%",
-                            }}
-                            transition={{
-                              duration: 1.7,
-                            }}
-                            className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-purple-600"
-                          />
-
-                        </div>
-
-                      </div>
-
-                    ) : (
-
-                      <button
-                        onClick={generateSummary}
-                        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:shadow-xl"
-                      >
-
-                        <Sparkles size={17} />
-
-                        Generate AI Summary
-
-                      </button>
-
-                    )}
-
-                  </div>
-
-                )}
-
-              </div>
-
-            </>
-
-          ) : (
-
-            /* No Document */
-
-            <div className="flex min-h-[500px] flex-col items-center justify-center p-8 text-center">
-
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-
-                <FileText size={28} />
-
-              </div>
-
-              <h2 className="mt-5 text-xl font-black text-slate-900">
-                No PDF Selected
-              </h2>
-
-              <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
-                Upload a PDF document to start creating your AI-powered summary.
-              </p>
-
-            </div>
-
-          )}
-
-        </motion.section>
-
-      </div>
-
-
-      {/* =================================================
-          PDF VIEWER MODAL
-      ================================================= */}
-
-      <AnimatePresence>
-
-        {showViewer &&
-          selectedDocument && (
-
-            <motion.div
-              initial={{
-                opacity: 0,
-              }}
-              animate={{
-                opacity: 1,
-              }}
-              exit={{
-                opacity: 0,
-              }}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
-            >
-
-              <motion.div
-                initial={{
-                  opacity: 0,
-                  scale: 0.95,
-                  y: 20,
-                }}
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                  y: 0,
-                }}
-                exit={{
-                  opacity: 0,
-                  scale: 0.95,
-                  y: 20,
-                }}
-                className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-              >
-
-                {/* Modal Header */}
-
-                <div className="flex items-center justify-between border-b border-slate-100 p-5">
-
-                  <div className="flex items-center gap-3">
-
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-
-                      <Sparkles size={18} />
-
-                    </div>
-
-                    <div>
-
-                      <h2 className="font-bold text-slate-900">
-                        Summary Preview
-                      </h2>
-
-                      <p className="text-xs text-slate-400">
-                        {selectedDocument.name}
-                      </p>
-
-                    </div>
-
-                  </div>
-
-
-                  <button
-                    onClick={() =>
-                      setShowViewer(false)
-                    }
-                    className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  >
-                    <X size={20} />
-                  </button>
-
-                </div>
-
-
-                {/* Modal Content */}
-
-                <div className="overflow-y-auto p-6">
-
-                  <div className="rounded-2xl bg-slate-50 p-6">
-
-                    <div className="mb-5 flex items-center gap-2">
-
-                      <Sparkles
-                        size={17}
-                        className="text-indigo-600"
-                      />
-
-                      <h3 className="font-bold text-slate-900">
-                        AI Summary
-                      </h3>
-
-                    </div>
-
-
-                    <p className="whitespace-pre-line text-sm leading-7 text-slate-600">
-                      {selectedDocument.summary}
-                    </p>
-
-                  </div>
-
-                </div>
-
-
-                {/* Modal Footer */}
-
-                <div className="flex justify-end gap-2 border-t border-slate-100 p-4">
-
-                  <button
-                    onClick={copySummary}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-
-                    <Copy size={15} />
-
-                    Copy
-
-                  </button>
-
-
-                  <button
-                    onClick={downloadSummary}
-                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-                  >
-
-                    <Download size={15} />
-
-                    Download
-
-                  </button>
-
-                </div>
-
-              </motion.div>
-
-            </motion.div>
-
-          )}
-
-      </AnimatePresence>
-
-    </div>
-  );
-}
-
-
-/* =====================================================
-   DOCUMENT CARD
-===================================================== */
-
-function DocumentCard({
-  document,
-  active,
-  onClick,
-  onDelete,
-}) {
-
-  return (
-    <motion.div
-      layout
-      whileHover={{
-        y: -2,
-      }}
-      className={`group relative rounded-2xl border p-3 transition ${
-        active
-          ? "border-indigo-200 bg-indigo-50/60"
-          : "border-transparent hover:border-slate-200 hover:bg-slate-50"
-      }`}
-    >
-
-      <button
-        onClick={onClick}
-        className="flex w-full items-center gap-3 text-left"
-      >
-
-        {/* PDF Icon */}
-
-        <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-            active
-              ? "bg-indigo-600 text-white"
-              : "bg-red-50 text-red-500"
-          }`}
-        >
-
-          <FileText size={19} />
-
-        </div>
-
-
-        {/* Information */}
-
-        <div className="min-w-0 flex-1">
-
-          <div className="flex items-center gap-2">
-
-            <p className="truncate text-sm font-bold text-slate-800">
-              {document.name}
-            </p>
-
-          </div>
-
-
-          <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
-
-            <span>
-              {document.size}
-            </span>
-
-            <span>•</span>
-
-            <span>
-              {document.pages} pages
-            </span>
-
-          </div>
-
-
-          <div className="mt-2">
-
-            <Status status={document.status} />
-
-          </div>
-
-        </div>
-
-
-        <ChevronRight
-          size={17}
-          className={`shrink-0 ${
-            active
-              ? "text-indigo-500"
-              : "text-slate-300"
-          }`}
-        />
-
-      </button>
-
-
-      {/* Delete */}
-
-      <button
-        onClick={(event) => {
-
-          event.stopPropagation();
-
-          onDelete();
-
-        }}
-        className="absolute right-8 top-2 hidden rounded-lg p-1.5 text-slate-300 hover:bg-red-50 hover:text-red-500 group-hover:block"
-      >
-
-        <Trash2 size={13} />
-
-      </button>
-
-    </motion.div>
-  );
-}
-
-
-/* =====================================================
-   STATUS
-===================================================== */
-
-function Status({ status }) {
-
-  const styles = {
-
-    Completed:
-      "bg-green-50 text-green-600",
-
-    Processing:
-      "bg-amber-50 text-amber-600",
-
-    Uploaded:
-      "bg-indigo-50 text-indigo-600",
-
-  };
-
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${styles[status] || "bg-slate-100 text-slate-500"}`}
-    >
-
-      {status === "Completed" && (
-        <CheckCircle2 size={11} />
-      )}
-
-      {status === "Processing" && (
-        <Loader2
-          size={11}
-          className="animate-spin"
-        />
-      )}
-
-      {status}
-
-    </span>
-  );
-}
-
-
-/* =====================================================
-   STAT CARD
-===================================================== */
-
-function StatCard({
-  icon: Icon,
-  title,
-  value,
-}) {
-
-  return (
-    <motion.div
-      whileHover={{
-        y: -3,
-      }}
-      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-100 hover:shadow-lg hover:shadow-indigo-100/40"
-    >
-
-      <div className="flex items-center justify-between">
-
-        <div>
-
-          <p className="text-sm text-slate-500">
-            {title}
-          </p>
-
-          <p className="mt-2 text-2xl font-black text-slate-900">
-            {value}
-          </p>
-
-        </div>
-
-
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-
-          <Icon size={20} />
-
         </div>
 
       </div>
-
-    </motion.div>
-  );
-}
-
-
-/* =====================================================
-   INFO BOX
-===================================================== */
-
-function InfoBox({
-  label,
-  value,
-}) {
-
-  return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-
-      <p className="text-[11px] text-slate-400">
-        {label}
-      </p>
-
-      <p className="mt-1 text-sm font-bold text-slate-700">
-        {value}
-      </p>
-
     </div>
   );
-}
-
+};
 
 export default PDFSummary;

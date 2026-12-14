@@ -1,4 +1,7 @@
 import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "../../config/firebase";
 import {
   MessageCircle,
   FileText,
@@ -109,35 +112,30 @@ const quickActions = [
 ];
 
 
-/* ---------------------------------------------------
-   Study Tasks
---------------------------------------------------- */
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
-const studyTasks = [
-  {
-    subject: "React.js",
-    task: "React Hooks",
-    time: "09:00 AM",
-    duration: "45 min",
-    status: "Completed",
-  },
+function formatClock(time) {
+  if (!time || !/^\d{2}:\d{2}$/.test(time)) return "Time not set";
+  const [hours, minutes] = time.split(":").map(Number);
+  const date = new Date();
+  date.setHours(hours, minutes, 0, 0);
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
-  {
-    subject: "JavaScript",
-    task: "Promises & Async/Await",
-    time: "11:00 AM",
-    duration: "60 min",
-    status: "In Progress",
-  },
+function formatMinutes(minutes) {
+  const value = Math.max(0, Number(minutes) || 0);
+  if (value < 60) return `${value} min`;
+  const hours = Math.floor(value / 60);
+  const remainder = value % 60;
+  return remainder ? `${hours} hr ${remainder} min` : `${hours} hr`;
+}
 
-  {
-    subject: "Aptitude",
-    task: "Time & Work",
-    time: "04:00 PM",
-    duration: "30 min",
-    status: "Upcoming",
-  },
-];
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good Morning";
+  if (hour < 17) return "Good Afternoon";
+  return "Good Evening";
+}
 
 
 /* ---------------------------------------------------
@@ -145,6 +143,82 @@ const studyTasks = [
 --------------------------------------------------- */
 
 function StudentDashboard() {
+  const [dashboardData, setDashboardData] = useState(null);
+  const [firebaseName, setFirebaseName] = useState("");
+  const [firebaseFallbackName, setFirebaseFallbackName] = useState("Student");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (!isMounted) return;
+
+      if (!currentUser) {
+        setDashboardData(null);
+        setFirebaseName("");
+        setFirebaseFallbackName("Student");
+        setError("Please sign in again to load your personal dashboard.");
+        setLoading(false);
+        return;
+      }
+
+      const actualDisplayName = currentUser.displayName?.trim() || "";
+      const emailFallbackName = currentUser.email?.split("@")[0] || "Student";
+      setFirebaseName(actualDisplayName);
+      setFirebaseFallbackName(emailFallbackName);
+      setLoading(true);
+      setError("");
+
+      try {
+        const idToken = await currentUser.getIdToken();
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+        const response = await fetch(
+          `${API_BASE_URL}/api/student/dashboard?timezone=${encodeURIComponent(timezone)}`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              Accept: "application/json",
+            },
+          }
+        );
+
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.success === false) {
+          throw new Error(payload.message || `Dashboard request failed (${response.status}).`);
+        }
+
+        if (isMounted) {
+          setDashboardData(payload);
+          setError("");
+        }
+      } catch (fetchError) {
+        console.error("Student dashboard load error:", fetchError);
+        if (isMounted) {
+          setDashboardData(null);
+          setError(fetchError.message || "Could not load your real dashboard data.");
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [retryKey]);
+
+  const currentName = firebaseName || dashboardData?.user?.name || firebaseFallbackName || "Student";
+  const greeting = getGreeting();
+  const todayProgress = dashboardData?.todayProgress;
+  const todayPercentage = Math.max(0, Math.min(100, Number(todayProgress?.percentage) || 0));
+  const recommendation = dashboardData?.recommendation;
+  const recommendedMinutes = Math.max(0, Number(recommendation?.durationMinutes) || 0);
+
   return (
     <motion.div
       variants={pageVariants}
@@ -227,7 +301,7 @@ function StudentDashboard() {
 
 
             <h1 className="text-3xl font-black tracking-tight sm:text-4xl lg:text-5xl">
-              Good Morning, Rahul! 👋
+              {greeting}, {currentName}! 👋
             </h1>
 
 
@@ -288,7 +362,7 @@ function StudentDashboard() {
                 </p>
 
                 <p className="mt-1 text-4xl font-black">
-                  78%
+                  {dashboardData ? `${todayPercentage}%` : "—"}
                 </p>
 
               </div>
@@ -308,11 +382,13 @@ function StudentDashboard() {
               <div className="flex justify-between text-xs text-indigo-100">
 
                 <span>
-                  Daily goal
+                  Today's study plan
                 </span>
 
                 <span>
-                  3.1 / 4 hrs
+                  {dashboardData
+                    ? `${todayProgress.completedTasks} / ${todayProgress.totalTasks} tasks`
+                    : loading ? "Loading…" : "Unavailable"}
                 </span>
 
               </div>
@@ -322,7 +398,7 @@ function StudentDashboard() {
 
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: "78%" }}
+                  animate={{ width: `${todayPercentage}%` }}
                   transition={{
                     duration: 1.2,
                     delay: 0.5,
@@ -340,7 +416,13 @@ function StudentDashboard() {
 
               <CheckCircle2 size={15} />
 
-              You're ahead of your weekly goal!
+              {dashboardData
+                ? todayProgress.totalTasks === 0
+                  ? "Add a task in Study Planner to track today's progress."
+                  : todayProgress.completedTasks === todayProgress.totalTasks
+                    ? "You've completed today's study plan. Great work!"
+                    : `${todayProgress.totalTasks - todayProgress.completedTasks} task(s) left in today's plan.`
+                : loading ? "Loading your saved study data…" : "Your progress will appear when the dashboard API is available."}
 
             </div>
 
@@ -350,6 +432,22 @@ function StudentDashboard() {
 
       </motion.section>
 
+
+      {error && (
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-bold">Your dashboard data could not be loaded.</p>
+            <p className="mt-1 break-words text-xs">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRetryKey((key) => key + 1)}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-4 py-2 font-semibold hover:bg-red-100"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* ===============================================
           Statistics
@@ -361,30 +459,30 @@ function StudentDashboard() {
       >
 
         <StatCard
-          title="Study Hours"
-          value="18.5h"
-          subtitle="+12% this week"
+          title="Completed Plan Hours"
+          value={dashboardData ? `${dashboardData.stats.completedPlanHoursThisWeek}h` : "—"}
+          subtitle="Scheduled duration of completed tasks this week"
           icon={Clock3}
         />
 
         <StatCard
           title="Completed Tasks"
-          value="24"
-          subtitle="This month"
+          value={dashboardData ? String(dashboardData.stats.completedTasksThisMonth) : "—"}
+          subtitle="Completed this month"
           icon={CheckCircle2}
         />
 
         <StatCard
-          title="Study Streak"
-          value="7 Days"
-          subtitle="Keep going!"
+          title="Learning Streak"
+          value={dashboardData ? `${dashboardData.stats.learningStreak} ${dashboardData.stats.learningStreak === 1 ? "Day" : "Days"}` : "—"}
+          subtitle="Consecutive days with saved learning activity"
           icon={TrendingUp}
         />
 
         <StatCard
           title="Placement Score"
-          value="82%"
-          subtitle="Good performance"
+          value={dashboardData ? (dashboardData.stats.placementScore === null ? "—" : `${dashboardData.stats.placementScore}%`) : "—"}
+          subtitle={dashboardData?.stats?.placementScore === null ? "No completed scored tests yet" : "Completed Aptitude and Technical tests"}
           icon={BriefcaseBusiness}
         />
 
@@ -558,82 +656,50 @@ function StudentDashboard() {
 
           <div className="mt-6 space-y-3">
 
-            {studyTasks.map((task, index) => (
-
-              <motion.div
-                key={task.task}
-                initial={{
-                  opacity: 0,
-                  x: -15,
-                }}
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                }}
-                transition={{
-                  delay: 0.5 + index * 0.1,
-                }}
-                className="group flex flex-col gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 transition hover:border-indigo-100 hover:bg-indigo-50/40 sm:flex-row sm:items-center sm:justify-between"
-              >
-
-                <div className="flex items-center gap-4">
-
-                  <div className="relative">
-
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600 transition group-hover:bg-indigo-600 group-hover:text-white">
-
-                      {task.status === "Completed" ? (
-                        <CheckCircle2 size={19} />
-                      ) : (
-                        <NotebookPen size={19} />
+            {dashboardData?.todayTasks?.length ? (
+              dashboardData.todayTasks.slice(0, 5).map((task, index) => (
+                <motion.div
+                  key={task.id}
+                  initial={{ opacity: 0, x: -15 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.15 + index * 0.06 }}
+                  className="group flex flex-col gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 transition hover:border-indigo-100 hover:bg-indigo-50/40 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="relative">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600 transition group-hover:bg-indigo-600 group-hover:text-white">
+                        {task.status === "Completed" ? <CheckCircle2 size={19} /> : <NotebookPen size={19} />}
+                      </div>
+                      {index < Math.min(dashboardData.todayTasks.length, 5) - 1 && (
+                        <div className="absolute left-1/2 top-11 hidden h-3 w-px bg-indigo-100 sm:block" />
                       )}
-
                     </div>
-
-                    {index < studyTasks.length - 1 && (
-                      <div className="absolute left-1/2 top-11 hidden h-3 w-px bg-indigo-100 sm:block" />
-                    )}
-
+                    <div>
+                      <p className="text-xs font-medium text-slate-400">{task.subject || "Study task"}</p>
+                      <h3 className="mt-0.5 text-sm font-bold text-slate-800">{task.title}</h3>
+                      {task.topic && <p className="mt-1 text-xs text-slate-500">{task.topic}</p>}
+                    </div>
                   </div>
-
-
-                  <div>
-
-                    <p className="text-xs font-medium text-slate-400">
-                      {task.subject}
-                    </p>
-
-                    <h3 className="mt-0.5 text-sm font-bold text-slate-800">
-                      {task.task}
-                    </h3>
-
+                  <div className="flex items-center gap-4 sm:pl-4">
+                    <div className="text-right">
+                      <p className="text-xs font-semibold text-slate-600">{formatClock(task.startTime)}</p>
+                      <p className="text-[11px] text-slate-400">{task.duration}</p>
+                    </div>
+                    <StatusBadge status={task.status} />
                   </div>
-
-                </div>
-
-
-                <div className="flex items-center gap-4">
-
-                  <div className="hidden text-right sm:block">
-
-                    <p className="text-xs font-semibold text-slate-600">
-                      {task.time}
-                    </p>
-
-                    <p className="text-[11px] text-slate-400">
-                      {task.duration}
-                    </p>
-
-                  </div>
-
-
-                  <StatusBadge status={task.status} />
-
-                </div>
-
-              </motion.div>
-
-            ))}
+                </motion.div>
+              ))
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-10 text-center">
+                <CalendarDays className="mx-auto text-indigo-400" size={28} />
+                <p className="mt-3 text-sm font-bold text-slate-700">
+                  {loading ? "Loading today's study plan…" : error ? "Today's plan is unavailable" : "No study tasks scheduled for today"}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {error ? "Check the dashboard API connection and retry." : "Create a task in Study Planner and it will appear here."}
+                </p>
+              </div>
+            )}
 
           </div>
 
@@ -701,20 +767,19 @@ function StudentDashboard() {
               <span className="h-2 w-2 animate-pulse rounded-full bg-green-500" />
 
               <p className="text-xs font-bold tracking-wider text-purple-600">
-                AI RECOMMENDATION
+                YOUR NEXT STEP
               </p>
 
             </div>
 
 
             <h2 className="mt-3 text-xl font-black leading-7 text-slate-900">
-              Improve Your JavaScript Skills
+              {recommendation?.title || (loading ? "Loading your next step…" : "Plan your next study session")}
             </h2>
 
 
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              Based on your recent study activity, spend 20 minutes reviewing
-              Promises and Async/Await.
+              {recommendation?.description || "Your saved study plan will be used to suggest the next task."}
             </p>
 
 
@@ -725,11 +790,11 @@ function StudentDashboard() {
               <div className="flex items-center justify-between">
 
                 <span className="text-xs font-semibold text-slate-500">
-                  Recommended time
+                  Scheduled time
                 </span>
 
                 <span className="text-xs font-bold text-indigo-600">
-                  20 min
+                  {recommendedMinutes > 0 ? formatMinutes(recommendedMinutes) : "Not scheduled"}
                 </span>
 
               </div>
@@ -739,7 +804,7 @@ function StudentDashboard() {
 
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: "65%" }}
+                  animate={{ width: `${Math.max(0, Math.min(100, recommendedMinutes / 60 * 100))}%` }}
                   transition={{
                     duration: 1,
                     delay: 0.8,
@@ -753,13 +818,13 @@ function StudentDashboard() {
 
 
             <Link
-              to="/student/chat"
+              to="/student/planner"
               className="group mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:shadow-xl"
             >
 
               <Play size={15} />
 
-              Start Learning
+              {recommendation?.title ? "Open Study Planner" : "Create Study Plan"}
 
               <ArrowRight
                 size={15}
@@ -863,6 +928,8 @@ function StatusBadge({ status }) {
 
   const styles = {
     Completed: "bg-green-50 text-green-600",
+    Pending: "bg-indigo-50 text-indigo-600",
+    Missed: "bg-red-50 text-red-600",
     "In Progress": "bg-indigo-50 text-indigo-600",
     Upcoming: "bg-slate-100 text-slate-500",
   };
@@ -870,7 +937,7 @@ function StatusBadge({ status }) {
 
   return (
     <span
-      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${styles[status]}`}
+      className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${styles[status] || "bg-slate-100 text-slate-500"}`}
     >
       {status}
     </span>

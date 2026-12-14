@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 
 import { motion, AnimatePresence } from "framer-motion";
+import ThemeToggle from "../ThemeToggle";
 
 /* =========================================================
    NAVIGATION
@@ -100,60 +101,11 @@ const navigation = [
     ],
   },
 
-  {
-    label: "Placement Preparation",
-    items: [
-      {
-        label: "Overview",
-        path: "/admin/placement",
-        icon: BriefcaseBusiness,
-      },
-      {
-        label: "Tests",
-        path: "/admin/placement/tests",
-        icon: ClipboardList,
-      },
-      {
-        label: "Question Bank",
-        path: "/admin/placement/questions",
-        icon: HelpCircle,
-      },
-      {
-        label: "Results",
-        path: "/admin/placement/results",
-        icon: Trophy,
-      },
-      {
-        label: "Students",
-        path: "/admin/placement/students",
-        icon: Users,
-      },
-      {
-        label: "Analytics",
-        path: "/admin/placement/analytics",
-        icon: BarChart3,
-      },
-
-      /* =====================================================
-         NEW: RESUME-BASED INTERVIEW
-      ===================================================== */
-
-      {
-        label: "Resume Interview",
-        path: "/admin/placement/resume-interview",
-        icon: Sparkles,
-      },
-    ],
-  },
-
+  
   {
     label: "System",
     items: [
-      {
-        label: "Notifications",
-        path: "/admin/notifications",
-        icon: Bell,
-      },
+      
       {
         label: "Profile",
         path: "/admin/profile",
@@ -561,6 +513,7 @@ function Header({
         ================================================= */}
 
         <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle id="themeToggle" />
 
           {/* Search */}
 

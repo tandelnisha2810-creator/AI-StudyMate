@@ -1,0 +1,400 @@
+/* =========================================================
+   AI StudyMate – Visibility Fix
+   Visual only. Imported LAST after index.css and theme.css.
+   ========================================================= */
+
+/* ---------- 1. TEXT VARIABLES FOR BOTH THEMES ---------- */
+:root,
+[data-theme="dark"] {
+  --vf-heading: #ffffff;       /* on dark surfaces */
+  --vf-text: #e6e0fa;          /* body text, contrast > 12:1 on dark */
+  --vf-muted: #bdb3e0;         /* secondary text, contrast > 7:1 */
+  --vf-label: #c4b5fd;         /* small uppercase labels */
+  --vf-link: #c4b5fd;
+
+  /* "Next step" card in dark mode = dark purple glass card */
+  --vf-next-bg: linear-gradient(160deg, #2b1768 0%, #1b1040 100%);
+  --vf-next-border: rgba(167, 139, 250, 0.45);
+  --vf-next-heading: #ffffff;
+  --vf-next-text: #e6e0fa;
+  --vf-next-label: #86efac;
+
+  --vf-empty-bg: rgba(10, 6, 30, 0.55);
+  --vf-nav-bg: rgba(18, 10, 43, 0.92);
+  --vf-nav-text: #d9d0f7;
+  --vf-nav-active: #ffffff;
+  --vf-nav-active-bg: rgba(139, 92, 246, 0.24);
+  --vf-track-bg: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="light"] {
+  --vf-heading: #1e1236;
+  --vf-text: #3b2f63;
+  --vf-muted: #5b4f85;
+  --vf-label: #6d28d9;
+  --vf-link: #6d28d9;
+
+  /* "Next step" card in light mode = light card, DARK text */
+  --vf-next-bg: linear-gradient(160deg, #ffffff 0%, #f1ebff 100%);
+  --vf-next-border: rgba(124, 58, 237, 0.3);
+  --vf-next-heading: #1e1236;
+  --vf-next-text: #3b2f63;
+  --vf-next-label: #15803d;
+
+  --vf-empty-bg: #f6f2ff;
+  --vf-nav-bg: rgba(255, 255, 255, 0.95);
+  --vf-nav-text: #4b3f72;
+  --vf-nav-active: #1e1236;
+  --vf-nav-active-bg: #ede9fe;
+  --vf-track-bg: #e2e8f0;
+}
+
+/* ---------- 2. FIX: "YOUR NEXT STEP" & LIGHT-GRADIENT CARDS ---------- */
+.next-step-card,
+.next-step,
+.recommendation-card,
+[class*="from-indigo-50"],
+[class*="from-purple-50"] {
+  background: var(--vf-next-bg) !important;
+  border: 1px solid var(--vf-next-border) !important;
+  --tw-ring-color: var(--vf-next-border);
+}
+
+.next-step-card h1,
+.next-step-card h2,
+.next-step-card h3,
+.next-step h1,
+.next-step h2,
+.next-step h3,
+.recommendation-card h1,
+.recommendation-card h2,
+.recommendation-card h3,
+.next-step-card .title,
+.next-step .title,
+[class*="from-indigo-50"] h1,
+[class*="from-indigo-50"] h2,
+[class*="from-indigo-50"] h3,
+[class*="from-purple-50"] h1,
+[class*="from-purple-50"] h2,
+[class*="from-purple-50"] h3 {
+  color: var(--vf-next-heading) !important;
+  -webkit-text-fill-color: var(--vf-next-heading) !important;
+  background: none !important;
+  opacity: 1 !important;
+  font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem) !important;
+  line-height: 1.2 !important;
+}
+
+.next-step-card p,
+.next-step p,
+.recommendation-card p,
+[class*="from-indigo-50"] p:not(.tracking-wider),
+[class*="from-purple-50"] p:not(.tracking-wider) {
+  color: var(--vf-next-text) !important;
+  opacity: 1 !important;
+  font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem) !important;
+  line-height: 1.65 !important;
+}
+
+.next-step-card .label,
+.next-step .label,
+.next-step-card .eyebrow,
+.next-step .eyebrow,
+[class*="from-indigo-50"] p.tracking-wider,
+[class*="from-purple-50"] p.tracking-wider {
+  color: var(--vf-next-label) !important;
+  font-size: clamp(0.8125rem, 0.78rem + 0.2vw, 0.9375rem) !important;
+  font-weight: 700 !important;
+  opacity: 1 !important;
+}
+
+/* "Scheduled time / Not scheduled" box inside the card */
+.next-step-card .schedule-box,
+.next-step .schedule-box,
+[class*="from-indigo-50"] .rounded-2xl[class*="bg-white"],
+[class*="from-purple-50"] .rounded-2xl[class*="bg-white"] {
+  background: var(--vf-empty-bg) !important;
+  border: 1px solid var(--vf-next-border) !important;
+  color: var(--vf-next-heading) !important;
+}
+
+[class*="from-indigo-50"] .rounded-2xl[class*="bg-white"] span:first-child,
+[class*="from-purple-50"] .rounded-2xl[class*="bg-white"] span:first-child {
+  color: var(--vf-next-text) !important;
+  font-size: 1rem !important;
+  opacity: 1 !important;
+}
+
+[class*="from-indigo-50"] .rounded-2xl[class*="bg-white"] span:last-child,
+[class*="from-purple-50"] .rounded-2xl[class*="bg-white"] span:last-child {
+  color: var(--vf-link) !important;
+  font-size: 1rem !important;
+  opacity: 1 !important;
+}
+
+[class*="from-indigo-50"] .rounded-full.bg-slate-100,
+[class*="from-purple-50"] .rounded-full.bg-slate-100 {
+  background-color: var(--vf-track-bg) !important;
+}
+
+/* ---------- 3. FIX: BOTTOM NAVIGATION LABELS ---------- */
+.bottom-nav,
+.mobile-nav,
+.tab-bar,
+nav.fixed.bottom-0 {
+  background: var(--vf-nav-bg) !important;
+  border-top: 1px solid var(--vf-next-border) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.bottom-nav a,
+.bottom-nav button,
+.bottom-nav span,
+.mobile-nav a,
+.mobile-nav button,
+.mobile-nav span,
+.tab-bar a,
+.tab-bar button,
+.tab-bar span,
+nav.fixed.bottom-0 a,
+nav.fixed.bottom-0 a span {
+  color: var(--vf-nav-text) !important;
+  font-size: clamp(0.8125rem, 0.78rem + 0.2vw, 0.95rem) !important; /* 13px → 15px */
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  opacity: 1 !important;
+}
+
+.bottom-nav .active,
+.bottom-nav [aria-current="page"],
+.mobile-nav .active,
+.tab-bar .active,
+nav.fixed.bottom-0 a[aria-current="page"],
+nav.fixed.bottom-0 a[aria-current="page"] span {
+  color: var(--vf-nav-active) !important;
+}
+
+nav.fixed.bottom-0 a[aria-current="page"] {
+  background: var(--vf-nav-active-bg) !important;
+}
+
+.bottom-nav svg,
+.mobile-nav svg,
+.tab-bar svg,
+nav.fixed.bottom-0 svg {
+  width: 22px;
+  height: 22px;
+}
+
+nav.fixed.bottom-0 a > div:first-child {
+  width: 34px;
+  height: 34px;
+}
+
+.bottom-nav a,
+.bottom-nav button,
+.mobile-nav a,
+.mobile-nav button,
+nav.fixed.bottom-0 a {
+  min-height: 56px;
+  min-width: 64px;
+}
+
+/* ---------- 4. FIX: DASHBOARD CARD TEXT (Voice Notes, Planner, Placement…) ---------- */
+.card h3,
+.feature-card h3,
+.dashboard-card h3,
+main.pb-28 .rounded-3xl h2,
+main.pb-28 .rounded-3xl h3,
+main.pb-28 .rounded-2xl h3 {
+  color: var(--vf-heading) !important;
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem) !important;
+  opacity: 1 !important;
+}
+
+.card p,
+.feature-card p,
+.dashboard-card p,
+main.pb-28 a.rounded-3xl p,
+main.pb-28 .rounded-2xl.bg-white p:not(.font-black):not(.text-2xl):not(.text-3xl):not(.text-4xl):not(.text-green-600) {
+  color: var(--vf-muted) !important;
+  font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem) !important; /* 16px → 18px */
+  line-height: 1.6 !important;
+  opacity: 1 !important;
+}
+
+/* Keep StatCard primary numeric values bold and high contrast */
+main.pb-28 .rounded-2xl.bg-white p.font-black,
+main.pb-28 .rounded-2xl.bg-white p.text-2xl,
+main.pb-28 .rounded-2xl.bg-white p.text-3xl {
+  color: var(--vf-heading) !important;
+  opacity: 1 !important;
+}
+
+main.pb-28 .rounded-2xl.bg-white p.text-green-600 {
+  font-size: clamp(0.875rem, 0.85rem + 0.15vw, 0.95rem) !important;
+  opacity: 1 !important;
+}
+
+[data-theme="dark"] main.pb-28 .rounded-2xl.bg-white p.text-green-600 {
+  color: #86efac !important;
+}
+
+/* ---------- 5. FIX: SMALL LABELS ("TODAY'S PLAN", "YOUR NEXT STEP", "QUICK ACCESS") ---------- */
+.eyebrow,
+.section-label,
+.label,
+.overline,
+.badge-label,
+main.pb-28 p.tracking-wider {
+  color: var(--vf-label) !important;
+  font-size: clamp(0.8125rem, 0.78rem + 0.2vw, 0.9375rem) !important; /* min 13px */
+  font-weight: 700 !important;
+  letter-spacing: 0.08em;
+  opacity: 1 !important;
+}
+
+[class*="from-indigo-50"] p.tracking-wider,
+[class*="from-purple-50"] p.tracking-wider {
+  color: var(--vf-next-label) !important;
+}
+
+/* ---------- 6. FIX: EMPTY STATE ("No study tasks scheduled for today") ---------- */
+.empty-state,
+.no-tasks,
+.placeholder-box,
+main.pb-28 .border-dashed {
+  background: var(--vf-empty-bg) !important;
+  border: 1.5px dashed var(--vf-next-border) !important;
+}
+
+.empty-state h4,
+.empty-state strong,
+.no-tasks h4,
+.no-tasks strong,
+main.pb-28 .border-dashed p:first-of-type {
+  color: var(--vf-heading) !important;
+  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem) !important;
+  opacity: 1 !important;
+}
+
+.empty-state p,
+.empty-state span,
+.no-tasks p,
+.no-tasks span,
+main.pb-28 .border-dashed p,
+main.pb-28 .border-dashed span {
+  color: var(--vf-muted) !important;
+  font-size: clamp(0.9375rem, 0.9rem + 0.2vw, 1.05rem) !important;
+  opacity: 1 !important;
+}
+
+main.pb-28 .border-dashed p:first-of-type {
+  color: var(--vf-heading) !important;
+  font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem) !important;
+}
+
+/* ---------- 7. FIX: HEADER SUB-TEXT ("Student Portal", "Student") ---------- */
+.header small,
+.navbar small,
+.brand-subtitle,
+.user-role,
+header p.text-xs {
+  color: var(--vf-muted) !important;
+  font-size: 0.875rem !important; /* min 14px */
+  opacity: 1 !important;
+}
+
+.header .user-name,
+.navbar .user-name,
+header a p.text-sm,
+header h1 {
+  color: var(--vf-heading) !important;
+  font-size: 1rem !important;
+  opacity: 1 !important;
+}
+
+/* ---------- 8. LINKS ("View Planner →") ---------- */
+.view-link,
+.card-link,
+a.view-planner,
+main.pb-28 a[href="/student/planner"]:not(.bg-white):not([class*="from-indigo-600"]) {
+  color: var(--vf-link) !important;
+  font-size: clamp(1rem, 0.95rem + 0.2vw, 1.1rem) !important;
+  font-weight: 600 !important;
+  opacity: 1 !important;
+}
+
+/* ---------- 9. WELCOME BANNER CONTRAST & GLOBAL SAFETY NET ---------- */
+[class*="from-indigo-600"][class*="text-white"] p,
+[class*="from-indigo-600"][class*="text-white"] span,
+[class*="from-indigo-600"][class*="text-white"] div.text-indigo-100 {
+  color: #f3eeff !important;
+  opacity: 1 !important;
+}
+
+[class*="from-indigo-600"][class*="text-white"] h1,
+[class*="from-indigo-600"][class*="text-white"] h2,
+[class*="from-indigo-600"][class*="text-white"] h3,
+[class*="from-indigo-600"][class*="text-white"] p.text-4xl {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  opacity: 1 !important;
+}
+
+/* No text on the dashboard should ever be smaller than 13px */
+small,
+.small,
+figcaption {
+  font-size: max(0.875rem, 13px) !important;
+}
+
+main.pb-28 .text-xs,
+main.pb-28 .text-\[11px\] {
+  font-size: max(0.875rem, 13px) !important;
+  line-height: 1.45 !important;
+}
+
+main.pb-28 .text-sm {
+  font-size: clamp(1rem, 0.95rem + 0.2vw, 1.0625rem) !important;
+  line-height: 1.55 !important;
+}
+
+/* Never let text fade out because of opacity */
+p,
+span,
+h1,
+h2,
+h3,
+h4,
+[class*="title"],
+[class*="desc"] {
+  opacity: 1;
+}
+
+/* Phones: slightly larger again */
+@media (max-width: 768px) {
+  .card p,
+  .feature-card p,
+  .dashboard-card p,
+  main.pb-28 a.rounded-3xl p {
+    font-size: 1.0625rem !important;
+  }
+  .bottom-nav a,
+  .bottom-nav button,
+  .bottom-nav span,
+  nav.fixed.bottom-0 a,
+  nav.fixed.bottom-0 a span {
+    font-size: 0.8125rem !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .next-step-card h2,
+  .next-step h2,
+  [class*="from-indigo-50"] h2,
+  [class*="from-purple-50"] h2 {
+    font-size: 1.75rem !important;
+  }
+}

@@ -1,558 +1,1253 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import {
-  NotebookPen,
   Plus,
   Search,
+  FileText,
   Pin,
   Star,
   Trash2,
   Edit3,
   Save,
   X,
-  MoreVertical,
-  Clock,
-  Tag,
-  FileText,
   Sparkles,
-  Check,
+  Loader2,
   ChevronRight,
+  Clock,
   BookOpen,
-  FolderOpen,
+  Copy,
+  Download,
+  Check,
+  RefreshCw,
 } from "lucide-react";
 
+import ReactMarkdown from "react-markdown";
+import { jsPDF } from "jspdf";
 
-/* =====================================================
-   SAMPLE NOTES
-===================================================== */
+import {
+  getNotes,
+  getNoteStats,
+  generateNote,
+  updateNote,
+  toggleNotePin,
+  toggleNoteFavorite,
+  deleteNote,
+} from "../../services/noteService";
 
-const initialNotes = [
-  {
-    id: 1,
-    title: "React Hooks",
-    content:
-      "React Hooks allow functional components to use state and other React features. Important hooks include useState, useEffect, useContext, useRef, useMemo, useCallback and useReducer.",
-    category: "React",
-    tags: ["React", "Hooks", "Frontend"],
-    updatedAt: "Today, 10:30 AM",
-    pinned: true,
-    favorite: true,
-  },
+import "./Notes.css";
 
-  {
-    id: 2,
-    title: "JavaScript Promises",
-    content:
-      "A Promise represents the eventual completion or failure of an asynchronous operation. A Promise can be pending, fulfilled or rejected. async and await make asynchronous code easier to read.",
-    category: "JavaScript",
-    tags: ["JavaScript", "Async"],
-    updatedAt: "Today, 09:15 AM",
-    pinned: false,
-    favorite: true,
-  },
+// ==========================================
+// CATEGORIES
+// ==========================================
 
-  {
-    id: 3,
-    title: "MongoDB Basics",
-    content:
-      "MongoDB is a NoSQL database that stores data in flexible JSON-like documents. Important concepts include databases, collections, documents, CRUD operations and indexes.",
-    category: "Database",
-    tags: ["MongoDB", "Database"],
-    updatedAt: "Yesterday, 04:20 PM",
-    pinned: false,
-    favorite: false,
-  },
-
-  {
-    id: 4,
-    title: "MERN Interview Questions",
-    content:
-      "Prepare important MERN concepts including React components, props, state, hooks, Express middleware, REST APIs, JWT authentication, MongoDB queries and Node.js.",
-    category: "Placement",
-    tags: ["MERN", "Interview"],
-    updatedAt: "Yesterday, 02:10 PM",
-    pinned: false,
-    favorite: false,
-  },
-
-  {
-    id: 5,
-    title: "SQL Joins",
-    content:
-      "SQL joins are used to combine data from multiple tables. Important joins include INNER JOIN, LEFT JOIN, RIGHT JOIN, FULL JOIN and SELF JOIN.",
-    category: "Database",
-    tags: ["SQL", "Database"],
-    updatedAt: "Aug 20, 2026",
-    pinned: false,
-    favorite: false,
-  },
-];
-
-
-const categories = [
-  "All Notes",
+const CATEGORIES = [
   "React",
   "JavaScript",
+  "Node.js",
+  "Express",
+  "MongoDB",
   "Database",
+  "Python",
+  "Machine Learning",
+  "Data Analytics",
+  "Flutter",
+  "Web Development",
   "Placement",
+  "Computer Networks",
+  "Operating System",
+  "DBMS",
+  "Other",
 ];
 
+// ==========================================
+// LANGUAGES
+// ==========================================
 
-/* =====================================================
-   MAIN COMPONENT
-===================================================== */
+const LANGUAGES = [
+  "English",
+  "Hindi",
+  "Hinglish",
+  "Gujarati",
+];
 
-function Notes() {
+// ==========================================
+// FORMAT DATE
+// ==========================================
+
+const formatDate = (date) => {
+  if (!date) {
+    return "";
+  }
+
+  const value =
+    new Date(date);
+
+  return value.toLocaleString(
+    "en-IN",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }
+  );
+};
+
+// ==========================================
+// FORMAT WORDS
+// ==========================================
+
+const formatWords = (value) => {
+  const words =
+    Number(value) || 0;
+
+  if (words >= 1000) {
+    return `${(
+      words / 1000
+    ).toFixed(1)}K`;
+  }
+
+  return words.toString();
+};
+
+// ==========================================
+// GET NOTE PREVIEW
+// ==========================================
+
+const getPreview = (content) => {
+  if (!content) {
+    return "No content available.";
+  }
+
+  return content
+    .replace(
+      /[#*`>-]/g,
+      ""
+    )
+    .replace(
+      /\s+/g,
+      " "
+    )
+    .trim()
+    .slice(0, 150);
+};
+
+// ==========================================
+// MAIN COMPONENT
+// ==========================================
+
+const Notes = () => {
+  // ========================================
+  // NOTES
+  // ========================================
 
   const [notes, setNotes] =
-    useState(initialNotes);
+    useState([]);
 
-  const [selectedNote, setSelectedNote] =
-    useState(initialNotes[0]);
+  // ========================================
+  // STATS
+  // ========================================
+
+  const [stats, setStats] =
+    useState({
+      totalNotes: 0,
+      pinned: 0,
+      favorites: 0,
+      wordsWritten: 0,
+    });
+
+  // ========================================
+  // SELECTED NOTE
+  // ========================================
+
+  const [
+    selectedNoteId,
+    setSelectedNoteId,
+  ] = useState(null);
+
+  // ========================================
+  // SEARCH
+  // ========================================
 
   const [search, setSearch] =
     useState("");
 
-  const [activeCategory, setActiveCategory] =
-    useState("All Notes");
+  // ========================================
+  // CATEGORY FILTER
+  // ========================================
 
-  const [isEditing, setIsEditing] =
-    useState(false);
+  const [
+    selectedCategory,
+    setSelectedCategory,
+  ] = useState("All Notes");
 
-  const [showEditor, setShowEditor] =
-    useState(false);
+  // ========================================
+  // CREATE MODAL
+  // ========================================
 
-  const [isSaving, setIsSaving] =
-    useState(false);
+  const [
+    showCreateModal,
+    setShowCreateModal,
+  ] = useState(false);
 
-  const [saved, setSaved] =
+  // ========================================
+  // CREATE FORM
+  // ========================================
+
+  const [
+    category,
+    setCategory,
+  ] = useState("React");
+
+  const [
+    language,
+    setLanguage,
+  ] = useState("English");
+
+  const [
+    topic,
+    setTopic,
+  ] = useState("");
+
+  // ========================================
+  // LOADING
+  // ========================================
+
+  const [loading, setLoading] =
     useState(true);
 
+  const [
+    generating,
+    setGenerating,
+  ] = useState(false);
 
-  /* =====================================================
-     FILTER NOTES
-  ===================================================== */
+  const [
+    saving,
+    setSaving,
+  ] = useState(false);
 
-  const filteredNotes = notes.filter((note) => {
+  const [
+    deleting,
+    setDeleting,
+  ] = useState(false);
 
-    const matchesSearch =
-      note.title
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      note.content
-        .toLowerCase()
-        .includes(search.toLowerCase()) ||
-      note.tags.some((tag) =>
-        tag.toLowerCase().includes(
-          search.toLowerCase()
+  const [
+    actionLoading,
+    setActionLoading,
+  ] = useState(false);
+
+  // ========================================
+  // EDIT MODE
+  // ========================================
+
+  const [editing, setEditing] =
+    useState(false);
+
+  const [
+    editTitle,
+    setEditTitle,
+  ] = useState("");
+
+  const [
+    editContent,
+    setEditContent,
+  ] = useState("");
+
+  // ========================================
+  // ERROR
+  // ========================================
+
+  const [error, setError] =
+    useState("");
+
+  // ========================================
+  // COPY
+  // ========================================
+
+  const [copied, setCopied] =
+    useState(false);
+
+  // ========================================
+  // LOAD NOTES
+  // ========================================
+
+  const loadNotes = async () => {
+    try {
+      setLoading(true);
+
+      setError("");
+
+      const [
+        notesResponse,
+        statsResponse,
+      ] = await Promise.all([
+        getNotes(),
+        getNoteStats(),
+      ]);
+
+      const loadedNotes =
+        notesResponse?.notes ||
+        [];
+
+      setNotes(
+        loadedNotes
+      );
+
+      setStats(
+        statsResponse?.stats || {
+          totalNotes: 0,
+          pinned: 0,
+          favorites: 0,
+          wordsWritten: 0,
+        }
+      );
+
+      // ====================================
+      // SELECT FIRST NOTE
+      // ====================================
+
+      if (
+        loadedNotes.length > 0 &&
+        !selectedNoteId
+      ) {
+        setSelectedNoteId(
+          loadedNotes[0]._id
+        );
+      }
+    } catch (err) {
+      console.error(
+        "Load Notes Error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Failed to load notes."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ========================================
+  // INITIAL LOAD
+  // ========================================
+
+  useEffect(() => {
+    loadNotes();
+  }, []);
+
+  // ========================================
+  // SELECTED NOTE
+  // ========================================
+
+  const selectedNote =
+    notes.find(
+      (note) =>
+        note._id ===
+        selectedNoteId
+    ) || null;
+
+  // ========================================
+  // START EDIT
+  // ========================================
+
+  const startEditing = () => {
+    if (!selectedNote) {
+      return;
+    }
+
+    setEditTitle(
+      selectedNote.title
+    );
+
+    setEditContent(
+      selectedNote.content
+    );
+
+    setEditing(true);
+
+    setError("");
+  };
+
+  // ========================================
+  // CANCEL EDIT
+  // ========================================
+
+  const cancelEditing = () => {
+    setEditing(false);
+
+    setEditTitle("");
+
+    setEditContent("");
+  };
+
+  // ========================================
+  // SAVE EDIT
+  // ========================================
+
+  const handleSave = async () => {
+    if (!selectedNote) {
+      return;
+    }
+
+    if (!editTitle.trim()) {
+      setError(
+        "Note title cannot be empty."
+      );
+
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      setError("");
+
+      const response =
+        await updateNote(
+          selectedNote._id,
+          {
+            title:
+              editTitle.trim(),
+
+            content:
+              editContent,
+          }
+        );
+
+      const updatedNote =
+        response?.note;
+
+      setNotes((current) =>
+        current.map(
+          (note) =>
+            note._id ===
+            selectedNote._id
+              ? updatedNote
+              : note
         )
       );
 
+      setEditing(false);
 
-    const matchesCategory =
-      activeCategory === "All Notes" ||
-      note.category === activeCategory;
+      setEditTitle("");
 
+      setEditContent("");
+    } catch (err) {
+      console.error(
+        "Save Note Error:",
+        err
+      );
 
-    return (
-      matchesSearch &&
-      matchesCategory
-    );
+      setError(
+        err.message ||
+          "Failed to save note."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  });
+  // ========================================
+  // CREATE AI NOTE
+  // ========================================
 
+  const handleGenerate = async () => {
+    if (!topic.trim()) {
+      setError(
+        "Please enter a topic."
+      );
 
-  /* =====================================================
-     CREATE NOTE
-  ===================================================== */
+      return;
+    }
 
-  const createNote = () => {
+    try {
+      setGenerating(true);
 
-    const newNote = {
-      id: Date.now(),
-      title: "Untitled Note",
-      content: "",
-      category: "React",
-      tags: [],
-      updatedAt: "Just now",
-      pinned: false,
-      favorite: false,
+      setError("");
+
+      const response =
+        await generateNote({
+          category,
+          language,
+          topic:
+            topic.trim(),
+        });
+
+      const newNote =
+        response?.note;
+
+      if (!newNote) {
+        throw new Error(
+          "AI did not return a note."
+        );
+      }
+
+      setNotes((current) => [
+        newNote,
+        ...current,
+      ]);
+
+      // ====================================
+      // UPDATE STATS
+      // ====================================
+
+      setStats((current) => ({
+        ...current,
+
+        totalNotes:
+          current.totalNotes + 1,
+
+        wordsWritten:
+          current.wordsWritten +
+          (newNote.wordCount ||
+            0),
+      }));
+
+      // ====================================
+      // SELECT NEW NOTE
+      // ====================================
+
+      setSelectedNoteId(
+        newNote._id
+      );
+
+      // ====================================
+      // CLOSE MODAL
+      // ====================================
+
+      setShowCreateModal(false);
+
+      setTopic("");
+    } catch (err) {
+      console.error(
+        "Generate Note Error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Failed to generate AI note."
+      );
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  // ========================================
+  // PIN NOTE
+  // ========================================
+
+  const handlePin = async (
+    note
+  ) => {
+    try {
+      setActionLoading(true);
+
+      const response =
+        await toggleNotePin(
+          note._id
+        );
+
+      const updatedNote =
+        response?.note;
+
+      setNotes((current) =>
+        current.map(
+          (item) =>
+            item._id ===
+            note._id
+              ? updatedNote
+              : item
+        )
+      );
+
+      setStats((current) => ({
+        ...current,
+
+        pinned:
+          updatedNote.isPinned
+            ? current.pinned + 1
+            : Math.max(
+                0,
+                current.pinned - 1
+              ),
+      }));
+    } catch (err) {
+      setError(
+        err.message ||
+          "Failed to update pin."
+      );
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // ========================================
+  // FAVORITE NOTE
+  // ========================================
+
+  const handleFavorite =
+    async (note) => {
+      try {
+        setActionLoading(true);
+
+        const response =
+          await toggleNoteFavorite(
+            note._id
+          );
+
+        const updatedNote =
+          response?.note;
+
+        setNotes((current) =>
+          current.map(
+            (item) =>
+              item._id ===
+              note._id
+                ? updatedNote
+                : item
+          )
+        );
+
+        setStats((current) => ({
+          ...current,
+
+          favorites:
+            updatedNote.isFavorite
+              ? current.favorites +
+                1
+              : Math.max(
+                  0,
+                  current.favorites -
+                    1
+                ),
+        }));
+      } catch (err) {
+        setError(
+          err.message ||
+            "Failed to update favorite."
+        );
+      } finally {
+        setActionLoading(false);
+      }
     };
 
+  // ========================================
+  // DELETE NOTE
+  // ========================================
 
-    setNotes((prev) => [
-      newNote,
-      ...prev,
+  const handleDelete = async (
+    note
+  ) => {
+    const confirmed =
+      window.confirm(
+        `Delete "${note.title}"?`
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setDeleting(true);
+
+      setError("");
+
+      await deleteNote(
+        note._id
+      );
+
+      const remaining =
+        notes.filter(
+          (item) =>
+            item._id !==
+            note._id
+        );
+
+      setNotes(remaining);
+
+      setStats((current) => ({
+        ...current,
+
+        totalNotes:
+          Math.max(
+            0,
+            current.totalNotes - 1
+          ),
+
+        pinned:
+          note.isPinned
+            ? Math.max(
+                0,
+                current.pinned - 1
+              )
+            : current.pinned,
+
+        favorites:
+          note.isFavorite
+            ? Math.max(
+                0,
+                current.favorites - 1
+              )
+            : current.favorites,
+
+        wordsWritten:
+          Math.max(
+            0,
+            current.wordsWritten -
+              (note.wordCount ||
+                0)
+          ),
+      }));
+
+      // ====================================
+      // SELECT ANOTHER NOTE
+      // ====================================
+
+      if (
+        selectedNoteId ===
+        note._id
+      ) {
+        setSelectedNoteId(
+          remaining[0]?._id ||
+            null
+        );
+      }
+    } catch (err) {
+      console.error(
+        "Delete Note Error:",
+        err
+      );
+
+      setError(
+        err.message ||
+          "Failed to delete note."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // ========================================
+  // COPY NOTE
+  // ========================================
+
+  const handleCopy = async () => {
+    if (!selectedNote) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(
+        selectedNote.content
+      );
+
+      setCopied(true);
+
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
+    } catch (err) {
+      console.error(
+        "Copy Error:",
+        err
+      );
+    }
+  };
+
+  // ========================================
+  // DOWNLOAD NOTE AS A FORMATTED PDF
+  // ========================================
+
+  const handleDownloadPdf = () => {
+    if (!selectedNote) return;
+
+    try {
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+        compress: true,
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 18;
+      const contentWidth = pageWidth - margin * 2;
+      let y = 20;
+      let inCodeBlock = false;
+
+      const ensureSpace = (height = 8) => {
+        if (y + height > pageHeight - 17) {
+          pdf.addPage();
+          y = 20;
+        }
+      };
+
+      const writeWrapped = (text, options = {}) => {
+        const {
+          font = "helvetica",
+          style = "normal",
+          size = 10.5,
+          color = [45, 57, 77],
+          indent = 0,
+          lineHeight = 5.2,
+        } = options;
+
+        pdf.setFont(font, style);
+        pdf.setFontSize(size);
+        pdf.setTextColor(...color);
+        const lines = pdf.splitTextToSize(
+          text || " ",
+          contentWidth - indent
+        );
+
+        lines.forEach((line) => {
+          ensureSpace(lineHeight + 1);
+          pdf.text(line, margin + indent, y);
+          y += lineHeight;
+        });
+      };
+
+      // Document header
+      pdf.setFillColor(86, 51, 245);
+      pdf.roundedRect(margin, y - 7, 7, 7, 1.5, 1.5, "F");
+      pdf.setTextColor(86, 51, 245);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(9);
+      pdf.text("AI STUDYMATE  |  STUDY NOTES", margin + 11, y - 2);
+      y += 7;
+
+      pdf.setTextColor(20, 33, 61);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(20);
+      const titleLines = pdf.splitTextToSize(
+        selectedNote.title || "Study Note",
+        contentWidth
+      );
+      titleLines.forEach((line) => {
+        ensureSpace(9);
+        pdf.text(line, margin, y);
+        y += 8.5;
+      });
+
+      pdf.setDrawColor(225, 231, 242);
+      pdf.line(margin, y + 1, pageWidth - margin, y + 1);
+      y += 8;
+
+      writeWrapped(
+        `Category: ${selectedNote.category || "General"}   |   Language: ${selectedNote.language || "English"}`,
+        { size: 9, color: [105, 120, 145], lineHeight: 5 }
+      );
+      writeWrapped(
+        `Last updated: ${formatDate(selectedNote.updatedAt) || "Not available"}`,
+        { size: 9, color: [105, 120, 145], lineHeight: 5 }
+      );
+      y += 5;
+
+      const content = String(selectedNote.content || "").replace(/\r\n/g, "\n");
+      const lines = content.split("\n");
+
+      lines.forEach((rawLine) => {
+        const line = rawLine.trimEnd();
+        const trimmed = line.trim();
+
+        if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+          inCodeBlock = !inCodeBlock;
+          y += 2;
+          return;
+        }
+
+        if (!trimmed) {
+          y += inCodeBlock ? 2 : 3;
+          if (y > pageHeight - 18) {
+            pdf.addPage();
+            y = 20;
+          }
+          return;
+        }
+
+        if (inCodeBlock) {
+          const codeText = line || " ";
+          pdf.setFont("courier", "normal");
+          pdf.setFontSize(8.5);
+          const codeLines = pdf.splitTextToSize(codeText, contentWidth - 10);
+          codeLines.forEach((codeLine) => {
+            ensureSpace(6.2);
+            pdf.setFillColor(245, 247, 251);
+            pdf.roundedRect(margin, y - 4, contentWidth, 5.5, 1, 1, "F");
+            pdf.setTextColor(39, 53, 74);
+            pdf.text(codeLine, margin + 4, y);
+            y += 5.5;
+          });
+          return;
+        }
+
+        const heading = trimmed.match(/^(#{1,3})\s+(.*)$/);
+        if (heading) {
+          const level = heading[1].length;
+          const headingText = heading[2].replace(/[*_`]/g, "");
+          y += level === 1 ? 4 : 2;
+          writeWrapped(headingText, {
+            font: "helvetica",
+            style: "bold",
+            size: level === 1 ? 16 : level === 2 ? 13 : 11,
+            color: [24, 35, 59],
+            lineHeight: level === 1 ? 8 : 6.5,
+          });
+          y += 1.5;
+          return;
+        }
+
+        const bullet = trimmed.match(/^[-*+]\s+(.*)$/);
+        const numbered = trimmed.match(/^\d+[.)]\s+(.*)$/);
+        const quote = trimmed.match(/^>\s?(.*)$/);
+        let text = trimmed;
+        let indent = 0;
+        if (bullet) {
+          text = `•  ${bullet[1]}`;
+          indent = 2;
+        } else if (numbered) {
+          text = trimmed;
+          indent = 2;
+        } else if (quote) {
+          text = quote[1];
+          indent = 4;
+        }
+
+        // Keep readable text while removing common Markdown markers.
+        text = text
+          .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+          .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)")
+          .replace(/\*\*(.*?)\*\*/g, "$1")
+          .replace(/__(.*?)__/g, "$1")
+          .replace(/\*(.*?)\*/g, "$1")
+          .replace(/_(.*?)_/g, "$1")
+          .replace(/`([^`]+)`/g, "$1")
+          .replace(/~~(.*?)~~/g, "$1");
+
+        writeWrapped(text, { indent, lineHeight: 5.2 });
+      });
+
+      // Add a small footer with page numbers to every page.
+      const pageCount = pdf.getNumberOfPages();
+      for (let page = 1; page <= pageCount; page += 1) {
+        pdf.setPage(page);
+        pdf.setDrawColor(225, 231, 242);
+        pdf.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.setTextColor(130, 145, 166);
+        pdf.text("Generated by AI StudyMate", margin, pageHeight - 7);
+        pdf.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 7, {
+          align: "right",
+        });
+      }
+
+      const safeTitle = (selectedNote.title || "study-note")
+        .replace(/[^a-z0-9-_ ]/gi, "")
+        .trim()
+        .replace(/\s+/g, "-") || "study-note";
+      pdf.save(`${safeTitle}.pdf`);
+    } catch (err) {
+      console.error("Download Note PDF Error:", err);
+      setError("Could not create the PDF. Please try again.");
+    }
+  };
+
+  // ========================================
+  // FILTER NOTES
+  // ========================================
+
+  const filteredNotes =
+    useMemo(() => {
+      const searchValue =
+        search
+          .trim()
+          .toLowerCase();
+
+      return notes.filter(
+        (note) => {
+          const matchesSearch =
+            !searchValue ||
+            note.title
+              ?.toLowerCase()
+              .includes(
+                searchValue
+              ) ||
+            note.topic
+              ?.toLowerCase()
+              .includes(
+                searchValue
+              ) ||
+            note.category
+              ?.toLowerCase()
+              .includes(
+                searchValue
+              ) ||
+            note.content
+              ?.toLowerCase()
+              .includes(
+                searchValue
+              );
+
+          const matchesCategory =
+            selectedCategory ===
+              "All Notes" ||
+            note.category ===
+              selectedCategory;
+
+          return (
+            matchesSearch &&
+            matchesCategory
+          );
+        }
+      );
+    }, [
+      notes,
+      search,
+      selectedCategory,
     ]);
 
-    setSelectedNote(newNote);
-
-    setIsEditing(true);
-
-    setShowEditor(true);
-
-    setSaved(true);
-
-  };
-
-
-  /* =====================================================
-     UPDATE NOTE
-  ===================================================== */
-
-  const updateNote = (field, value) => {
-
-    const updatedNote = {
-      ...selectedNote,
-      [field]: value,
-      updatedAt: "Just now",
-    };
-
-
-    setSelectedNote(updatedNote);
-
-    setSaved(false);
-
-
-    setNotes((prev) =>
-      prev.map((note) =>
-        note.id === updatedNote.id
-          ? updatedNote
-          : note
-      )
-    );
-
-  };
-
-
-  /* =====================================================
-     SAVE NOTE
-  ===================================================== */
-
-  const saveNote = () => {
-
-    setIsSaving(true);
-
-    setSaved(false);
-
-
-    setTimeout(() => {
-
-      setIsSaving(false);
-
-      setSaved(true);
-
-      setIsEditing(false);
-
-    }, 600);
-
-  };
-
-
-  /* =====================================================
-     DELETE NOTE
-  ===================================================== */
-
-  const deleteNote = (id) => {
-
-    const remaining =
-      notes.filter(
-        (note) => note.id !== id
-      );
-
-
-    setNotes(remaining);
-
-
-    if (selectedNote?.id === id) {
-
-      setSelectedNote(
-        remaining.length > 0
-          ? remaining[0]
-          : null
-      );
-
-      setShowEditor(false);
-
-    }
-
-  };
-
-
-  /* =====================================================
-     PIN NOTE
-  ===================================================== */
-
-  const togglePin = (id) => {
-
-    const updated = notes.map(
-      (note) =>
-        note.id === id
-          ? {
-              ...note,
-              pinned: !note.pinned,
-            }
-          : note
-    );
-
-
-    setNotes(updated);
-
-
-    const updatedSelected =
-      updated.find(
-        (note) =>
-          note.id === selectedNote?.id
-      );
-
-
-    if (updatedSelected) {
-      setSelectedNote(updatedSelected);
-    }
-
-  };
-
-
-  /* =====================================================
-     FAVORITE NOTE
-  ===================================================== */
-
-  const toggleFavorite = (id) => {
-
-    const updated = notes.map(
-      (note) =>
-        note.id === id
-          ? {
-              ...note,
-              favorite: !note.favorite,
-            }
-          : note
-    );
-
-
-    setNotes(updated);
-
-
-    const updatedSelected =
-      updated.find(
-        (note) =>
-          note.id === selectedNote?.id
-      );
-
-
-    if (updatedSelected) {
-      setSelectedNote(updatedSelected);
-    }
-
-  };
-
-
-  /* =====================================================
-     WORD COUNT
-  ===================================================== */
-
-  const wordCount =
-    selectedNote?.content
-      ?.trim()
-      ? selectedNote.content
-          .trim()
-          .split(/\s+/)
-          .length
-      : 0;
-
-
-  const characterCount =
-    selectedNote?.content?.length || 0;
-
+  // ========================================
+  // RENDER
+  // ========================================
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="notes-page">
 
-
-      {/* =================================================
+      {/* ====================================
           HEADER
-      ================================================= */}
+      ==================================== */}
 
-      <motion.div
-        initial={{
-          opacity: 0,
-          y: 15,
-        }}
-        animate={{
-          opacity: 1,
-          y: 0,
-        }}
-        className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"
-      >
+      <section className="notes-header">
 
-        <div>
+        <div className="notes-title-area">
 
-          <div className="flex items-center gap-2">
-
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-md">
-
-              <NotebookPen size={18} />
-
+          <div className="notes-label">
+            <div className="notes-label-icon">
+              <FileText size={18} />
             </div>
 
-            <p className="text-xs font-bold tracking-wider text-indigo-600">
+            <span>
               STUDY NOTES
-            </p>
-
+            </span>
           </div>
 
-
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
+          <h1>
             My Notes
           </h1>
 
-
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Organize your ideas, class notes, important concepts,
-            and revision material in one place.
+          <p>
+            Organize your ideas, class
+            notes, important concepts,
+            and revision material in
+            one place.
           </p>
 
         </div>
 
-
         <button
-          onClick={createNote}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:shadow-xl"
+          className="new-note-button"
+          onClick={() =>
+            setShowCreateModal(
+              true
+            )
+          }
         >
-
-          <Plus size={18} />
+          <Plus size={19} />
 
           New Note
-
         </button>
 
-      </motion.div>
+      </section>
 
+      {/* ====================================
+          ERROR
+      ==================================== */}
 
-      {/* =================================================
-          STATISTICS
-      ================================================= */}
+      {error && (
+        <div className="notes-error">
 
-      <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <span>
+            {error}
+          </span>
 
-        <StatCard
-          icon={NotebookPen}
-          title="Total Notes"
-          value={notes.length}
-        />
+          <button
+            onClick={() =>
+              setError("")
+            }
+          >
+            <X size={17} />
+          </button>
 
-        <StatCard
-          icon={Pin}
-          title="Pinned"
-          value={
-            notes.filter(
-              (note) => note.pinned
-            ).length
-          }
-        />
+        </div>
+      )}
 
-        <StatCard
-          icon={Star}
-          title="Favorites"
-          value={
-            notes.filter(
-              (note) => note.favorite
-            ).length
-          }
-        />
+      {/* ====================================
+          STATS
+      ==================================== */}
 
-        <StatCard
-          icon={FileText}
-          title="Words Written"
-          value="2.4K"
-        />
+      <section className="notes-stats">
 
-      </div>
+        <div className="stat-card">
 
+          <div>
+            <span>
+              Total Notes
+            </span>
 
-      {/* =================================================
-          NOTES WORKSPACE
-      ================================================= */}
+            <strong>
+              {stats.totalNotes}
+            </strong>
+          </div>
 
-      <div className="mt-7 grid gap-6 lg:grid-cols-5">
+          <div className="stat-icon">
+            <FileText size={21} />
+          </div>
 
+        </div>
 
-        {/* =================================================
-            LEFT SIDEBAR
-        ================================================= */}
+        <div className="stat-card">
 
-        <motion.aside
-          initial={{
-            opacity: 0,
-            x: -15,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            delay: 0.15,
-          }}
-          className="rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-2"
-        >
+          <div>
+            <span>
+              Pinned
+            </span>
 
-          {/* Search */}
+            <strong>
+              {stats.pinned}
+            </strong>
+          </div>
 
-          <div className="border-b border-slate-100 p-4">
+          <div className="stat-icon">
+            <Pin size={21} />
+          </div>
 
-            <div className="relative">
+        </div>
 
-              <Search
-                size={17}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
+        <div className="stat-card">
 
-              <input
-                value={search}
-                onChange={(e) =>
-                  setSearch(e.target.value)
-                }
-                placeholder="Search your notes..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
+          <div>
+            <span>
+              Favorites
+            </span>
 
-            </div>
+            <strong>
+              {stats.favorites}
+            </strong>
+          </div>
+
+          <div className="stat-icon">
+            <Star size={21} />
+          </div>
+
+        </div>
+
+        <div className="stat-card">
+
+          <div>
+            <span>
+              Words Written
+            </span>
+
+            <strong>
+              {formatWords(
+                stats.wordsWritten
+              )}
+            </strong>
+          </div>
+
+          <div className="stat-icon">
+            <BookOpen size={21} />
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* ====================================
+          MAIN CONTENT
+      ==================================== */}
+
+      <section className="notes-workspace">
+
+        {/* ==================================
+            LEFT PANEL
+        ================================== */}
+
+        <aside className="notes-sidebar">
+
+          {/* SEARCH */}
+
+          <div className="notes-search">
+
+            <Search size={18} />
+
+            <input
+              type="text"
+              placeholder="Search your notes..."
+              value={search}
+              onChange={(event) =>
+                setSearch(
+                  event.target.value
+                )
+              }
+            />
 
           </div>
 
+          {/* CATEGORIES */}
 
-          {/* Categories */}
+          <div className="categories-section">
 
-          <div className="border-b border-slate-100 p-4">
+            <div className="section-caption">
+              CATEGORIES
+            </div>
 
-            <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Categories
-            </p>
+            <div className="category-list">
 
+              <button
+                className={
+                  selectedCategory ===
+                  "All Notes"
+                    ? "active"
+                    : ""
+                }
+                onClick={() =>
+                  setSelectedCategory(
+                    "All Notes"
+                  )
+                }
+              >
+                All Notes
+              </button>
 
-            <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap">
-
-              {categories.map(
-                (category) => (
-
+              {CATEGORIES.map(
+                (item) => (
                   <button
-                    key={category}
+                    key={item}
+                    className={
+                      selectedCategory ===
+                      item
+                        ? "active"
+                        : ""
+                    }
                     onClick={() =>
-                      setActiveCategory(
-                        category
+                      setSelectedCategory(
+                        item
                       )
                     }
-                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                      activeCategory === category
-                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-100"
-                        : "bg-slate-100 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
-                    }`}
                   >
-
-                    {category}
-
+                    {item}
                   </button>
-
                 )
               )}
 
@@ -560,753 +1255,658 @@ function Notes() {
 
           </div>
 
+          {/* NOTE LIST */}
 
-          {/* Notes List */}
+          <div className="note-list">
 
-          <div className="max-h-[560px] overflow-y-auto p-3">
+            {loading ? (
+              <div className="notes-loading">
 
-            <div className="mb-2 flex items-center justify-between px-2">
+                <Loader2
+                  size={25}
+                  className="spin"
+                />
 
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Your Notes
-              </p>
+                <span>
+                  Loading notes...
+                </span>
 
-              <span className="text-[11px] text-slate-400">
-                {filteredNotes.length}
-              </span>
+              </div>
+            ) : filteredNotes.length ===
+              0 ? (
+              <div className="empty-notes">
 
-            </div>
+                <FileText
+                  size={40}
+                />
 
+                <h3>
+                  No notes found
+                </h3>
 
-            <div className="space-y-2">
+                <p>
+                  Create your first
+                  AI-powered note.
+                </p>
 
-              <AnimatePresence mode="popLayout">
+                <button
+                  onClick={() =>
+                    setShowCreateModal(
+                      true
+                    )
+                  }
+                >
+                  <Plus size={17} />
+                  Create Note
+                </button>
 
-                {filteredNotes.map(
-                  (note) => (
+              </div>
+            ) : (
+              filteredNotes.map(
+                (note) => (
+                  <button
+                    key={note._id}
+                    className={
+                      selectedNoteId ===
+                      note._id
+                        ? "note-list-item active"
+                        : "note-list-item"
+                    }
+                    onClick={() =>
+                      setSelectedNoteId(
+                        note._id
+                      )
+                    }
+                  >
 
-                    <NoteCard
-                      key={note.id}
-                      note={note}
-                      active={
-                        selectedNote?.id ===
-                        note.id
-                      }
-                      onClick={() => {
-                        setSelectedNote(note);
-                        setIsEditing(false);
-                      }}
-                      onPin={() =>
-                        togglePin(note.id)
-                      }
-                      onFavorite={() =>
-                        toggleFavorite(
-                          note.id
-                        )
-                      }
-                      onDelete={() =>
-                        deleteNote(note.id)
-                      }
+                    <div className="note-list-icon">
+                      <FileText
+                        size={18}
+                      />
+                    </div>
+
+                    <div className="note-list-info">
+
+                      <div className="note-list-title">
+
+                        <span>
+                          {note.title}
+                        </span>
+
+                        {note.isPinned && (
+                          <Pin
+                            size={13}
+                            fill="currentColor"
+                          />
+                        )}
+
+                      </div>
+
+                      <p>
+                        {getPreview(
+                          note.content
+                        )}
+                      </p>
+
+                      <div className="note-list-meta">
+
+                        <span>
+                          {note.category}
+                        </span>
+
+                        <span>
+                          {formatDate(
+                            note.updatedAt
+                          )}
+                        </span>
+
+                      </div>
+
+                    </div>
+
+                    <ChevronRight
+                      size={17}
+                      className="note-arrow"
                     />
 
-                  )
-                )}
-
-              </AnimatePresence>
-
-
-              {filteredNotes.length === 0 && (
-
-                <div className="py-12 text-center">
-
-                  <FolderOpen
-                    size={36}
-                    className="mx-auto text-slate-300"
-                  />
-
-                  <p className="mt-3 text-sm font-semibold text-slate-500">
-                    No notes found
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    Try another search or category.
-                  </p>
-
-                </div>
-
-              )}
-
-            </div>
+                  </button>
+                )
+              )
+            )}
 
           </div>
 
-        </motion.aside>
+        </aside>
 
+        {/* ==================================
+            RIGHT PANEL
+        ================================== */}
 
-        {/* =================================================
-            NOTE EDITOR
-        ================================================= */}
+        <main className="note-detail">
 
-        <motion.section
-          initial={{
-            opacity: 0,
-            x: 15,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            delay: 0.2,
-          }}
-          className="rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-3"
-        >
+          {!selectedNote ? (
+            <div className="note-detail-empty">
 
-          {selectedNote ? (
+              <Sparkles size={42} />
 
+              <h2>
+                Create AI Study Notes
+              </h2>
+
+              <p>
+                Choose a category and
+                topic to generate
+                complete study notes.
+              </p>
+
+              <button
+                onClick={() =>
+                  setShowCreateModal(
+                    true
+                  )
+                }
+              >
+                <Sparkles size={18} />
+
+                Generate AI Note
+              </button>
+
+            </div>
+          ) : (
             <>
+              {/* ==================================
+                  DETAIL HEADER
+              ================================== */}
 
-              {/* Editor Header */}
+              <div className="note-detail-header">
 
-              <div className="border-b border-slate-100 p-5">
+                <div>
 
-                <div className="flex items-start justify-between gap-4">
+                  {editing ? (
+                    <input
+                      className="edit-title-input"
+                      value={editTitle}
+                      onChange={(event) =>
+                        setEditTitle(
+                          event.target
+                            .value
+                        )
+                      }
+                    />
+                  ) : (
+                    <h2>
+                      {
+                        selectedNote.title
+                      }
+                    </h2>
+                  )}
 
-                  <div className="min-w-0 flex-1">
+                  <div className="detail-meta">
 
-                    {isEditing ? (
+                    <span className="category-badge">
+                      {selectedNote.category}
+                    </span>
 
-                      <input
-                        value={selectedNote.title}
-                        onChange={(e) =>
-                          updateNote(
-                            "title",
-                            e.target.value
-                          )
-                        }
-                        className="w-full border-none bg-transparent text-2xl font-black text-slate-900 outline-none placeholder:text-slate-300"
-                        placeholder="Note title..."
+                    <span>
+                      <Clock
+                        size={13}
                       />
 
-                    ) : (
+                      {formatDate(
+                        selectedNote.updatedAt
+                      )}
+                    </span>
 
-                      <h2 className="truncate text-2xl font-black text-slate-900">
-                        {selectedNote.title}
-                      </h2>
-
-                    )}
-
-
-                    <div className="mt-2 flex flex-wrap items-center gap-3">
-
-                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-600">
-
-                        <Tag size={11} />
-
-                        {selectedNote.category}
-
-                      </span>
-
-
-                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-
-                        <Clock size={12} />
-
-                        {selectedNote.updatedAt}
-
-                      </span>
-
-
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] ${
-                          saved
-                            ? "text-green-500"
-                            : "text-amber-500"
-                        }`}
-                      >
-
-                        {saved ? (
-                          <>
-                            <Check size={12} />
-                            Saved
-                          </>
-                        ) : (
-                          "Unsaved changes"
-                        )}
-
-                      </span>
-
-                    </div>
-
-                  </div>
-
-
-                  {/* Actions */}
-
-                  <div className="flex shrink-0 items-center gap-1">
-
-                    <button
-                      onClick={() =>
-                        togglePin(
-                          selectedNote.id
-                        )
-                      }
-                      className={`rounded-xl p-2 transition ${
-                        selectedNote.pinned
-                          ? "bg-indigo-50 text-indigo-600"
-                          : "text-slate-400 hover:bg-slate-100 hover:text-indigo-600"
-                      }`}
-                      title="Pin note"
-                    >
-
-                      <Pin size={17} />
-
-                    </button>
-
-
-                    <button
-                      onClick={() =>
-                        toggleFavorite(
-                          selectedNote.id
-                        )
-                      }
-                      className={`rounded-xl p-2 transition ${
-                        selectedNote.favorite
-                          ? "bg-amber-50 text-amber-500"
-                          : "text-slate-400 hover:bg-slate-100 hover:text-amber-500"
-                      }`}
-                      title="Favorite"
-                    >
-
-                      <Star
-                        size={17}
-                        fill={
-                          selectedNote.favorite
-                            ? "currentColor"
-                            : "none"
-                        }
-                      />
-
-                    </button>
-
-
-                    {!isEditing ? (
-
-                      <button
-                        onClick={() =>
-                          setIsEditing(true)
-                        }
-                        className="rounded-xl p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600"
-                        title="Edit"
-                      >
-
-                        <Edit3 size={17} />
-
-                      </button>
-
-                    ) : (
-
-                      <button
-                        onClick={saveNote}
-                        className="rounded-xl bg-indigo-600 p-2 text-white shadow-md shadow-indigo-100 transition hover:bg-indigo-700"
-                        title="Save"
-                      >
-
-                        {isSaving ? (
-                          <div className="h-[17px] w-[17px] animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                        ) : (
-                          <Save size={17} />
-                        )}
-
-                      </button>
-
-                    )}
-
-
-                    <button
-                      onClick={() =>
-                        deleteNote(
-                          selectedNote.id
-                        )
-                      }
-                      className="rounded-xl p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-500"
-                      title="Delete"
-                    >
-
-                      <Trash2 size={17} />
-
-                    </button>
+                    <span>
+                      {selectedNote.language}
+                    </span>
 
                   </div>
 
                 </div>
 
+                <div className="note-actions">
+
+                  <button
+                    title="Pin"
+                    className={
+                      selectedNote.isPinned
+                        ? "action active"
+                        : "action"
+                    }
+                    disabled={
+                      actionLoading
+                    }
+                    onClick={() =>
+                      handlePin(
+                        selectedNote
+                      )
+                    }
+                  >
+                    <Pin
+                      size={17}
+                      fill={
+                        selectedNote.isPinned
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                  </button>
+
+                  <button
+                    title="Favorite"
+                    className={
+                      selectedNote.isFavorite
+                        ? "action favorite active"
+                        : "action favorite"
+                    }
+                    disabled={
+                      actionLoading
+                    }
+                    onClick={() =>
+                      handleFavorite(
+                        selectedNote
+                      )
+                    }
+                  >
+                    <Star
+                      size={17}
+                      fill={
+                        selectedNote.isFavorite
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                  </button>
+
+                  {!editing && (
+                    <button
+                      title="Edit"
+                      className="action"
+                      onClick={
+                        startEditing
+                      }
+                    >
+                      <Edit3
+                        size={17}
+                      />
+                    </button>
+                  )}
+
+                  {editing && (
+                    <button
+                      title="Save"
+                      className="action save-action"
+                      disabled={saving}
+                      onClick={
+                        handleSave
+                      }
+                    >
+                      {saving ? (
+                        <Loader2
+                          size={17}
+                          className="spin"
+                        />
+                      ) : (
+                        <Save
+                          size={17}
+                        />
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    title="Copy"
+                    className="action"
+                    onClick={
+                      handleCopy
+                    }
+                  >
+                    {copied ? (
+                      <Check
+                        size={17}
+                      />
+                    ) : (
+                      <Copy
+                        size={17}
+                      />
+                    )}
+                  </button>
+
+                  <button
+                    title="Download note as PDF"
+                    aria-label="Download note as PDF"
+                    className="action download-action"
+                    onClick={handleDownloadPdf}
+                  >
+                    <Download size={17} />
+                  </button>
+
+                  <button
+                    title="Delete"
+                    className="action danger"
+                    disabled={deleting}
+                    onClick={() =>
+                      handleDelete(
+                        selectedNote
+                      )
+                    }
+                  >
+                    <Trash2
+                      size={17}
+                    />
+                  </button>
+
+                </div>
+
               </div>
 
+              {/* ==================================
+                  NOTE CONTENT
+              ================================== */}
 
-              {/* Editor Body */}
+              <div className="note-content-area">
 
-              <div className="p-5 sm:p-6">
+                {editing ? (
+                  <textarea
+                    className="note-editor"
+                    value={editContent}
+                    onChange={(event) =>
+                      setEditContent(
+                        event.target
+                          .value
+                      )
+                    }
+                  />
+                ) : (
+                  <article className="markdown-note">
 
-                {isEditing ? (
-
-                  <>
-
-                    {/* Category */}
-
-                    <div className="mb-4">
-
-                      <label className="mb-2 block text-xs font-bold text-slate-500">
-                        Category
-                      </label>
-
-                      <select
-                        value={
-                          selectedNote.category
-                        }
-                        onChange={(e) =>
-                          updateNote(
-                            "category",
-                            e.target.value
-                          )
-                        }
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100"
-                      >
-
-                        <option>
-                          React
-                        </option>
-
-                        <option>
-                          JavaScript
-                        </option>
-
-                        <option>
-                          Database
-                        </option>
-
-                        <option>
-                          Placement
-                        </option>
-
-                      </select>
-
-                    </div>
-
-
-                    {/* Content */}
-
-                    <textarea
-                      value={
+                    <ReactMarkdown>
+                      {
                         selectedNote.content
                       }
-                      onChange={(e) =>
-                        updateNote(
-                          "content",
-                          e.target.value
-                        )
-                      }
-                      placeholder="Start writing your note..."
-                      className="min-h-[400px] w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm leading-7 text-slate-700 outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-50"
-                    />
+                    </ReactMarkdown>
 
-
-                    {/* Editor Footer */}
-
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-
-                      <div className="flex items-center gap-4 text-xs text-slate-400">
-
-                        <span>
-                          {wordCount} words
-                        </span>
-
-                        <span>
-                          {characterCount} characters
-                        </span>
-
-                      </div>
-
-
-                      <button
-                        onClick={saveNote}
-                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-100 transition hover:-translate-y-0.5 hover:shadow-lg"
-                      >
-
-                        <Save size={15} />
-
-                        {isSaving
-                          ? "Saving..."
-                          : "Save Note"}
-
-                      </button>
-
-                    </div>
-
-                  </>
-
-                ) : (
-
-                  <>
-
-                    {/* Read Mode */}
-
-                    <div className="min-h-[400px] rounded-2xl bg-slate-50 p-5">
-
-                      {selectedNote.content ? (
-
-                        <p className="whitespace-pre-line text-sm leading-7 text-slate-600">
-                          {selectedNote.content}
-                        </p>
-
-                      ) : (
-
-                        <div className="flex h-full min-h-[350px] flex-col items-center justify-center text-center">
-
-                          <NotebookPen
-                            size={35}
-                            className="text-slate-300"
-                          />
-
-                          <p className="mt-3 text-sm font-semibold text-slate-500">
-                            This note is empty
-                          </p>
-
-                          <button
-                            onClick={() =>
-                              setIsEditing(true)
-                            }
-                            className="mt-3 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
-                          >
-                            Start writing
-                          </button>
-
-                        </div>
-
-                      )}
-
-                    </div>
-
-
-                    {/* Tags */}
-
-                    {selectedNote.tags.length > 0 && (
-
-                      <div className="mt-5">
-
-                        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                          Tags
-                        </p>
-
-                        <div className="flex flex-wrap gap-2">
-
-                          {selectedNote.tags.map(
-                            (tag) => (
-
-                              <span
-                                key={tag}
-                                className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-600"
-                              >
-                                #{tag}
-                              </span>
-
-                            )
-                          )}
-
-                        </div>
-
-                      </div>
-
-                    )}
-
-                  </>
-
+                  </article>
                 )}
 
               </div>
 
+              {/* ==================================
+                  TAGS
+              ================================== */}
 
-              {/* Bottom Information */}
+              {!editing &&
+                selectedNote.tags
+                  ?.length > 0 && (
+                  <div className="note-tags">
 
-              <div className="border-t border-slate-100 px-5 py-4">
+                    <span>
+                      TAGS
+                    </span>
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
-
-                    <BookOpen size={14} />
-
-                    Keep learning. Keep writing.
+                    <div>
+                      {selectedNote.tags.map(
+                        (tag) => (
+                          <span
+                            key={tag}
+                          >
+                            #{tag}
+                          </span>
+                        )
+                      )}
+                    </div>
 
                   </div>
+                )}
 
+              {/* ==================================
+                  FOOTER
+              ================================== */}
 
-                  <span className="text-xs text-slate-400">
-                    Last updated {selectedNote.updatedAt}
-                  </span>
+              <div className="note-detail-footer">
 
-                </div>
+                <span>
+                  <BookOpen
+                    size={15}
+                  />
+
+                  {
+                    selectedNote.wordCount
+                  }{" "}
+                  words
+                </span>
+
+                <span>
+                  Last updated{" "}
+                  {formatDate(
+                    selectedNote.updatedAt
+                  )}
+                </span>
 
               </div>
 
             </>
+          )}
 
-          ) : (
+        </main>
 
-            /* Empty */
+      </section>
 
-            <div className="flex min-h-[550px] flex-col items-center justify-center p-8 text-center">
+      {/* ====================================
+          CREATE NOTE MODAL
+      ==================================== */}
 
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+      {showCreateModal && (
+        <div
+          className="note-modal-overlay"
+          onMouseDown={() =>
+            !generating &&
+            setShowCreateModal(
+              false
+            )
+          }
+        >
 
-                <NotebookPen size={28} />
+          <div
+            className="note-modal"
+            onMouseDown={(event) =>
+              event.stopPropagation()
+            }
+          >
+
+            <div className="modal-header">
+
+              <div>
+
+                <div className="modal-icon">
+                  <Sparkles
+                    size={21}
+                  />
+                </div>
+
+                <h2>
+                  Create AI Note
+                </h2>
+
+                <p>
+                  Choose your subject,
+                  language and topic.
+                </p>
 
               </div>
 
-              <h2 className="mt-5 text-xl font-black text-slate-900">
-                No Note Selected
-              </h2>
-
-              <p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">
-                Select a note from your library or create a new note to start writing.
-              </p>
-
               <button
-                onClick={createNote}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-100 hover:bg-indigo-700"
+                onClick={() =>
+                  !generating &&
+                  setShowCreateModal(
+                    false
+                  )
+                }
+                disabled={generating}
               >
-
-                <Plus size={17} />
-
-                Create Note
-
+                <X size={20} />
               </button>
 
             </div>
 
-          )}
+            <div className="modal-form">
 
-        </motion.section>
+              {/* CATEGORY */}
 
-      </div>
+              <label>
+                Category
+
+                <select
+                  value={category}
+                  onChange={(event) =>
+                    setCategory(
+                      event.target
+                        .value
+                    )
+                  }
+                  disabled={generating}
+                >
+                  {CATEGORIES.map(
+                    (item) => (
+                      <option
+                        key={item}
+                        value={item}
+                      >
+                        {item}
+                      </option>
+                    )
+                  )}
+                </select>
+
+              </label>
+
+              {/* LANGUAGE */}
+
+              <label>
+                Language
+
+                <select
+                  value={language}
+                  onChange={(event) =>
+                    setLanguage(
+                      event.target
+                        .value
+                    )
+                  }
+                  disabled={generating}
+                >
+                  {LANGUAGES.map(
+                    (item) => (
+                      <option
+                        key={item}
+                        value={item}
+                      >
+                        {item}
+                      </option>
+                    )
+                  )}
+                </select>
+
+              </label>
+
+              {/* TOPIC */}
+
+              <label>
+                Topic
+
+                <input
+                  type="text"
+                  value={topic}
+                  onChange={(event) =>
+                    setTopic(
+                      event.target
+                        .value
+                    )
+                  }
+                  onKeyDown={(event) => {
+                    if (
+                      event.key ===
+                        "Enter" &&
+                      !generating
+                    ) {
+                      handleGenerate();
+                    }
+                  }}
+                  placeholder="e.g. React Hooks"
+                  disabled={generating}
+                  autoFocus
+                />
+
+              </label>
+
+              <div className="topic-help">
+                <Sparkles
+                  size={15}
+                />
+
+                Example: Hooks,
+                Promises, MongoDB
+                Aggregation, Logistic
+                Regression, Flutter
+                Widgets, etc.
+              </div>
+
+            </div>
+
+            <div className="modal-footer">
+
+              <button
+                className="cancel-button"
+                onClick={() =>
+                  setShowCreateModal(
+                    false
+                  )
+                }
+                disabled={generating}
+              >
+                Cancel
+              </button>
+
+              <button
+                className="generate-button"
+                onClick={
+                  handleGenerate
+                }
+                disabled={
+                  generating ||
+                  !topic.trim()
+                }
+              >
+                {generating ? (
+                  <>
+                    <Loader2
+                      size={18}
+                      className="spin"
+                    />
+
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles
+                      size={18}
+                    />
+
+                    Generate Notes
+                  </>
+                )}
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+      )}
 
     </div>
   );
-}
-
-
-/* =====================================================
-   NOTE CARD
-===================================================== */
-
-function NoteCard({
-  note,
-  active,
-  onClick,
-  onPin,
-  onFavorite,
-  onDelete,
-}) {
-
-  return (
-    <motion.div
-      layout
-      initial={{
-        opacity: 0,
-        y: 10,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      exit={{
-        opacity: 0,
-        scale: 0.95,
-      }}
-      whileHover={{
-        y: -2,
-      }}
-      className={`group relative rounded-2xl border p-3 transition ${
-        active
-          ? "border-indigo-200 bg-indigo-50/60 shadow-sm"
-          : "border-transparent hover:border-slate-200 hover:bg-slate-50"
-      }`}
-    >
-
-      <button
-        onClick={onClick}
-        className="w-full text-left"
-      >
-
-        <div className="flex gap-3">
-
-          <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-              active
-                ? "bg-indigo-600 text-white"
-                : "bg-indigo-50 text-indigo-600"
-            }`}
-          >
-
-            <NotebookPen size={17} />
-
-          </div>
-
-
-          <div className="min-w-0 flex-1">
-
-            <div className="flex items-center gap-2">
-
-              <p className="truncate text-sm font-bold text-slate-800">
-                {note.title}
-              </p>
-
-
-              {note.pinned && (
-                <Pin
-                  size={12}
-                  className="shrink-0 text-indigo-500"
-                  fill="currentColor"
-                />
-              )}
-
-            </div>
-
-
-            <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-400">
-              {note.content ||
-                "Empty note"}
-            </p>
-
-
-            <div className="mt-2 flex items-center gap-2">
-
-              <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500">
-                {note.category}
-              </span>
-
-              <span className="text-[10px] text-slate-400">
-                {note.updatedAt}
-              </span>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </button>
-
-
-      {/* Actions */}
-
-      <div className="absolute right-2 top-2 hidden items-center gap-0.5 rounded-lg bg-white shadow-sm group-hover:flex">
-
-        <button
-          onClick={onPin}
-          className={`rounded-lg p-1.5 ${
-            note.pinned
-              ? "text-indigo-600"
-              : "text-slate-300 hover:text-indigo-600"
-          }`}
-          title="Pin"
-        >
-
-          <Pin
-            size={13}
-            fill={
-              note.pinned
-                ? "currentColor"
-                : "none"
-            }
-          />
-
-        </button>
-
-
-        <button
-          onClick={onFavorite}
-          className={`rounded-lg p-1.5 ${
-            note.favorite
-              ? "text-amber-500"
-              : "text-slate-300 hover:text-amber-500"
-          }`}
-          title="Favorite"
-        >
-
-          <Star
-            size={13}
-            fill={
-              note.favorite
-                ? "currentColor"
-                : "none"
-            }
-          />
-
-        </button>
-
-
-        <button
-          onClick={onDelete}
-          className="rounded-lg p-1.5 text-slate-300 hover:text-red-500"
-          title="Delete"
-        >
-
-          <Trash2 size={13} />
-
-        </button>
-
-      </div>
-
-    </motion.div>
-  );
-}
-
-
-/* =====================================================
-   STAT CARD
-===================================================== */
-
-function StatCard({
-  icon: Icon,
-  title,
-  value,
-}) {
-
-  return (
-    <motion.div
-      whileHover={{
-        y: -3,
-      }}
-      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-100 hover:shadow-lg hover:shadow-indigo-100/40"
-    >
-
-      <div className="flex items-center justify-between">
-
-        <div>
-
-          <p className="text-sm text-slate-500">
-            {title}
-          </p>
-
-          <p className="mt-2 text-2xl font-black text-slate-900">
-            {value}
-          </p>
-
-        </div>
-
-
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-
-          <Icon size={20} />
-
-        </div>
-
-      </div>
-
-    </motion.div>
-  );
-}
-
+};
 
 export default Notes;

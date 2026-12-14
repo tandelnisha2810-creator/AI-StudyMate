@@ -44,7 +44,7 @@ import {
 import {
   getMyProfile,
   updateMyProfile,
-} from "../services/profileService";
+} from "../../services/profileService";
 
 // ==========================================
 // COMPONENT

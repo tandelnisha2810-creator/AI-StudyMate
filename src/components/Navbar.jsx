@@ -6,12 +6,13 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
+import ThemeToggle from "./ThemeToggle";
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <header className="fixed left-0 right-0 top-0 z-50 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
+    <header className="public-navbar fixed left-0 right-0 top-0 z-50 border-b backdrop-blur-xl">
 
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
 
@@ -43,32 +44,32 @@ function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-2 md:flex">
 
           <a
             href="#home"
-            className="text-sm font-medium text-slate-600 transition hover:text-indigo-600"
+            className="nav-link rounded-xl px-4 py-2.5 text-base font-medium"
           >
             Home
           </a>
 
           <a
             href="#features"
-            className="text-sm font-medium text-slate-600 transition hover:text-indigo-600"
+            className="nav-link rounded-xl px-4 py-2.5 text-base font-medium"
           >
             Features
           </a>
 
           <a
             href="#how-it-works"
-            className="text-sm font-medium text-slate-600 transition hover:text-indigo-600"
+            className="nav-link rounded-xl px-4 py-2.5 text-base font-medium"
           >
             How It Works
           </a>
 
           <a
             href="#about"
-            className="text-sm font-medium text-slate-600 transition hover:text-indigo-600"
+            className="nav-link rounded-xl px-4 py-2.5 text-base font-medium"
           >
             About
           </a>
@@ -77,6 +78,7 @@ function Navbar() {
 
         {/* Desktop Buttons */}
         <div className="hidden items-center gap-3 md:flex">
+          <ThemeToggle id="themeToggle" />
 
           <Link
             to="/login"
@@ -94,13 +96,18 @@ function Navbar() {
 
         </div>
 
-        {/* Mobile Menu Button */}
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="rounded-lg p-2 text-slate-700 md:hidden"
-        >
-          {isOpen ? <X /> : <Menu />}
-        </button>
+        {/* Mobile Actions */}
+        <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            className="rounded-lg p-2 text-slate-700"
+            aria-label={isOpen ? "Close navigation" : "Open navigation"}
+          >
+            {isOpen ? <X /> : <Menu />}
+          </button>
+        </div>
 
       </div>
 

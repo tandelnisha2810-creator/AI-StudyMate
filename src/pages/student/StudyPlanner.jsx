@@ -1,1647 +1,1586 @@
-import { useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  CalendarDays,
-  Plus,
+  Calendar,
   ChevronLeft,
   ChevronRight,
-  Check,
+  Plus,
   Clock,
-  BookOpen,
-  Trash2,
-  Edit3,
-  X,
-  Search,
-  Target,
-  Circle,
   CheckCircle2,
+  Circle,
+  Edit,
+  Trash2,
+  RefreshCw,
+  Sparkles,
+  Target,
+  BookOpen,
   AlertCircle,
-  MoreVertical,
+  X,
+  Save,
+  BarChart3,
 } from "lucide-react";
 
-/* =====================================================
-   HELPER FUNCTIONS
-===================================================== */
+import {
+  getStudyTasks,
+  createStudyTask,
+  updateStudyTask,
+  completeStudyTask,
+  deleteStudyTask,
+  rescheduleStudyTask,
+  getStudyStats,
+  generateAIStudyPlan,
+} from "../../services/studyPlannerService";
 
-function formatDate(date) {
-  return date.toISOString().split("T")[0];
-}
+// ============================================================
+// HELPERS
+// ============================================================
 
-function getMonthName(date) {
-  return date.toLocaleString("default", {
-    month: "long",
-    year: "numeric",
+const today = () => {
+  const d = new Date();
+
+  return `${d.getFullYear()}-${String(
+    d.getMonth() + 1
+  ).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const formatDate = (date) => {
+  if (!date) return "";
+
+  return new Date(`${date}T00:00:00`).toLocaleDateString(
+    "en-IN",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }
+  );
+};
+
+const formatDay = (date) => {
+  if (!date) return "";
+
+  return new Date(`${date}T00:00:00`).toLocaleDateString(
+    "en-IN",
+    {
+      weekday: "long",
+    }
+  );
+};
+
+const getWeekDates = (selectedDate) => {
+  const date = new Date(`${selectedDate}T00:00:00`);
+
+  const day = date.getDay();
+
+  const difference = day === 0 ? -6 : 1 - day;
+
+  date.setDate(date.getDate() + difference);
+
+  return Array.from({ length: 7 }, (_, index) => {
+    const current = new Date(date);
+
+    current.setDate(date.getDate() + index);
+
+    return `${current.getFullYear()}-${String(
+      current.getMonth() + 1
+    ).padStart(2, "0")}-${String(
+      current.getDate()
+    ).padStart(2, "0")}`;
   });
-}
+};
 
-function isSameDate(date1, date2) {
-  return formatDate(date1) === formatDate(date2);
-}
-
-function getDaysInMonth(date) {
-  return new Date(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    0
-  ).getDate();
-}
-
-function getFirstDayOfMonth(date) {
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    1
-  ).getDay();
-}
-
-/* =====================================================
-   INITIAL TASKS
-===================================================== */
-
-const initialTasks = [
-  {
-    id: 1,
-    title: "React Hooks",
-    subject: "React",
-    date: "2026-08-23",
-    startTime: "09:00",
-    endTime: "10:30",
-    priority: "High",
-    completed: true,
-  },
-
-  {
-    id: 2,
-    title: "JavaScript Promises",
-    subject: "JavaScript",
-    date: "2026-08-23",
-    startTime: "11:00",
-    endTime: "12:00",
-    priority: "Medium",
-    completed: false,
-  },
-
-  {
-    id: 3,
-    title: "MongoDB Queries",
-    subject: "MongoDB",
-    date: "2026-08-24",
-    startTime: "10:00",
-    endTime: "11:30",
-    priority: "High",
-    completed: false,
-  },
-
-  {
-    id: 4,
-    title: "Node.js Interview Questions",
-    subject: "Placement",
-    date: "2026-08-25",
-    startTime: "14:00",
-    endTime: "15:00",
-    priority: "Medium",
-    completed: false,
-  },
-
-  {
-    id: 5,
-    title: "SQL Joins Revision",
-    subject: "SQL",
-    date: "2026-08-26",
-    startTime: "09:30",
-    endTime: "10:30",
-    priority: "Low",
-    completed: false,
-  },
-];
-
-/* =====================================================
-   MAIN COMPONENT
-===================================================== */
-
-function StudyPlanner() {
-  const today = new Date();
-
-  const [currentMonth, setCurrentMonth] =
-    useState(
-      new Date(
-        today.getFullYear(),
-        today.getMonth(),
-        1
-      )
-    );
-
-  const [selectedDate, setSelectedDate] =
-    useState(today);
-
-  const [tasks, setTasks] =
-    useState(initialTasks);
-
-  const [showModal, setShowModal] =
-    useState(false);
-
-  const [editingTask, setEditingTask] =
-    useState(null);
-
-  const [search, setSearch] =
-    useState("");
-
-  const [filter, setFilter] =
-    useState("All");
-
-  /* =====================================================
-     FORM STATE
-  ===================================================== */
-
-  const emptyForm = {
-    title: "",
-    subject: "",
-    date: formatDate(today),
-    startTime: "09:00",
-    endTime: "10:00",
-    priority: "Medium",
-  };
-
-  const [form, setForm] =
-    useState(emptyForm);
-
-  /* =====================================================
-     CALENDAR DAYS
-  ===================================================== */
-
-  const daysInMonth =
-    getDaysInMonth(currentMonth);
-
-  const firstDay =
-    getFirstDayOfMonth(currentMonth);
-
-  const calendarDays = [];
-
-  for (
-    let i = 0;
-    i < firstDay;
-    i++
-  ) {
-    calendarDays.push(null);
+const priorityStyle = (priority) => {
+  if (priority === "High") {
+    return "bg-red-50 text-red-600 border-red-200";
   }
 
-  for (
-    let day = 1;
-    day <= daysInMonth;
-    day++
-  ) {
-    calendarDays.push(day);
+  if (priority === "Medium") {
+    return "bg-orange-50 text-orange-600 border-orange-200";
   }
 
-  /* =====================================================
-     SELECTED DATE TASKS
-  ===================================================== */
+  return "bg-green-50 text-green-600 border-green-200";
+};
 
-  const selectedDateTasks =
-    useMemo(() => {
-      const date = formatDate(
-        selectedDate
+const statusStyle = (status) => {
+  if (status === "Completed") {
+    return "bg-green-50 text-green-600";
+  }
+
+  if (status === "Missed") {
+    return "bg-red-50 text-red-600";
+  }
+
+  return "bg-blue-50 text-blue-600";
+};
+
+const initialForm = {
+  title: "",
+  subject: "",
+  topic: "",
+  date: today(),
+  startTime: "09:00",
+  endTime: "10:00",
+  priority: "Medium",
+  notes: "",
+  examDate: "",
+  deadline: "",
+  reminderEnabled: true,
+  emailReminder: true,
+};
+
+// ============================================================
+// COMPONENT
+// ============================================================
+
+const StudyPlanner = () => {
+  const [tasks, setTasks] = useState([]);
+
+  const [stats, setStats] = useState({
+    totalTasks: 0,
+    completedTasks: 0,
+    pendingTasks: 0,
+    missedTasks: 0,
+    completionPercentage: 0,
+    totalStudyHours: 0,
+    completedStudyHours: 0,
+  });
+
+  const [selectedDate, setSelectedDate] = useState(today());
+
+  const [view, setView] = useState("daily");
+
+  const [showModal, setShowModal] = useState(false);
+
+  const [showAIModal, setShowAIModal] = useState(false);
+
+  const [editingTask, setEditingTask] = useState(null);
+
+  const [form, setForm] = useState(initialForm);
+
+  const [aiForm, setAiForm] = useState({
+    examDate: "",
+    subjects: "",
+    dailyHours: 3,
+    difficultSubjects: "",
+  });
+
+  const [aiPlan, setAiPlan] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+
+  const [saving, setSaving] = useState(false);
+
+  const [error, setError] = useState("");
+
+  const [message, setMessage] = useState("");
+
+  // ==========================================================
+  // LOAD DATA
+  // ==========================================================
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const [taskResponse, statsResponse] =
+        await Promise.all([
+          getStudyTasks(),
+          getStudyStats(),
+        ]);
+
+      setTasks(
+        taskResponse?.tasks ||
+          taskResponse?.data?.tasks ||
+          []
       );
 
-      return tasks.filter(
-        (task) => {
-          const matchesDate =
-            task.date === date;
+      setStats(
+        statsResponse?.stats ||
+          statsResponse?.data?.stats ||
+          {}
+      );
+    } catch (err) {
+      console.error(err);
 
-          const matchesSearch =
-            task.title
-              .toLowerCase()
-              .includes(
-                search.toLowerCase()
-              ) ||
-            task.subject
-              .toLowerCase()
-              .includes(
-                search.toLowerCase()
-              );
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Unable to load Study Planner."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
-          const matchesFilter =
-            filter === "All" ||
-            (filter === "Completed" &&
-              task.completed) ||
-            (filter === "Pending" &&
-              !task.completed) ||
-            task.priority === filter;
+  useEffect(() => {
+    loadData();
+  }, []);
 
-          return (
-            matchesDate &&
-            matchesSearch &&
-            matchesFilter
-          );
+  // ==========================================================
+  // DAILY / WEEKLY TASKS
+  // ==========================================================
+
+  const weekDates = useMemo(
+    () => getWeekDates(selectedDate),
+    [selectedDate]
+  );
+
+  const dailyTasks = useMemo(() => {
+    return tasks
+      .filter((task) => task.date === selectedDate)
+      .sort((a, b) =>
+        String(a.startTime).localeCompare(
+          String(b.startTime)
+        )
+      );
+  }, [tasks, selectedDate]);
+
+  const weeklyTasks = useMemo(() => {
+    return tasks
+      .filter((task) => weekDates.includes(task.date))
+      .sort((a, b) => {
+        if (a.date !== b.date) {
+          return a.date.localeCompare(b.date);
         }
-      );
-    }, [
-      tasks,
-      selectedDate,
-      search,
-      filter,
-    ]);
 
-  /* =====================================================
-     TODAY TASKS
-  ===================================================== */
-
-  const todayTasks =
-    tasks.filter(
-      (task) =>
-        task.date ===
-        formatDate(today)
-    );
-
-  /* =====================================================
-     STATISTICS
-  ===================================================== */
-
-  const completedTasks =
-    tasks.filter(
-      (task) => task.completed
-    ).length;
-
-  const totalTasks =
-    tasks.length;
-
-  const progress =
-    totalTasks === 0
-      ? 0
-      : Math.round(
-          (completedTasks /
-            totalTasks) *
-            100
+        return String(a.startTime).localeCompare(
+          String(b.startTime)
         );
+      });
+  }, [tasks, weekDates]);
 
-  /* =====================================================
-     CHANGE MONTH
-  ===================================================== */
+  // ==========================================================
+  // FORM
+  // ==========================================================
 
-  const previousMonth = () => {
-    setCurrentMonth(
-      new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth() - 1,
-        1
-      )
-    );
-  };
-
-  const nextMonth = () => {
-    setCurrentMonth(
-      new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth() + 1,
-        1
-      )
-    );
-  };
-
-  /* =====================================================
-     SELECT CALENDAR DATE
-  ===================================================== */
-
-  const selectCalendarDate = (
-    day
-  ) => {
-    const date = new Date(
-      currentMonth.getFullYear(),
-      currentMonth.getMonth(),
-      day
-    );
-
-    setSelectedDate(date);
-  };
-
-  /* =====================================================
-     OPEN ADD MODAL
-  ===================================================== */
-
-  const openAddModal = () => {
-    setEditingTask(null);
-
-    setForm({
-      ...emptyForm,
-      date: formatDate(
-        selectedDate
-      ),
-    });
-
-    setShowModal(true);
-  };
-
-  /* =====================================================
-     OPEN EDIT MODAL
-  ===================================================== */
-
-  const openEditModal = (
-    task
-  ) => {
-    setEditingTask(task);
-
-    setForm({
-      title: task.title,
-      subject: task.subject,
-      date: task.date,
-      startTime: task.startTime,
-      endTime: task.endTime,
-      priority: task.priority,
-    });
-
-    setShowModal(true);
-  };
-
-  /* =====================================================
-     CLOSE MODAL
-  ===================================================== */
-
-  const closeModal = () => {
-    setShowModal(false);
-    setEditingTask(null);
-    setForm(emptyForm);
-  };
-
-  /* =====================================================
-     FORM CHANGE
-  ===================================================== */
-
-  const handleChange = (
-    event
-  ) => {
-    const {
-      name,
-      value,
-    } = event.target;
+  const changeForm = (e) => {
+    const { name, value, type, checked } = e.target;
 
     setForm((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: type === "checkbox" ? checked : value,
     }));
   };
 
-  /* =====================================================
-     CREATE / UPDATE TASK
-  ===================================================== */
+  const openCreate = () => {
+    setEditingTask(null);
 
-  const saveTask = (event) => {
-    event.preventDefault();
+    setForm({
+      ...initialForm,
+      date: selectedDate,
+    });
 
-    if (
-      !form.title.trim() ||
-      !form.subject.trim()
-    ) {
+    setError("");
+
+    setShowModal(true);
+  };
+
+  const openEdit = (task) => {
+    setEditingTask(task);
+
+    setForm({
+      title: task.title || "",
+      subject: task.subject || "",
+      topic: task.topic || "",
+      date: task.date || today(),
+      startTime: task.startTime || "09:00",
+      endTime: task.endTime || "10:00",
+      priority: task.priority || "Medium",
+      notes: task.notes || "",
+      examDate: task.examDate || "",
+      deadline: task.deadline || "",
+      reminderEnabled: task.reminderEnabled !== false,
+      emailReminder: task.emailReminder !== false,
+    });
+
+    setShowModal(true);
+  };
+
+  // ==========================================================
+  // SAVE TASK
+  // ==========================================================
+
+  const saveTask = async (e) => {
+    e.preventDefault();
+
+    if (!form.title.trim()) {
+      setError("Task title is required.");
       return;
     }
 
-    if (editingTask) {
-      setTasks((previous) =>
-        previous.map((task) =>
-          task.id ===
-          editingTask.id
-            ? {
-                ...task,
-                ...form,
-              }
-            : task
-        )
-      );
-    } else {
-      const newTask = {
-        id: Date.now(),
-        ...form,
-        completed: false,
-      };
-
-      setTasks((previous) => [
-        ...previous,
-        newTask,
-      ]);
-
-      setSelectedDate(
-        new Date(form.date)
-      );
+    if (!form.subject.trim()) {
+      setError("Subject is required.");
+      return;
     }
 
-    closeModal();
+    if (form.endTime <= form.startTime) {
+      setError("End time must be after start time.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+
+      if (editingTask) {
+        await updateStudyTask(
+          editingTask._id,
+          form
+        );
+
+        setMessage("Study task updated successfully.");
+      } else {
+        await createStudyTask(form);
+
+        setMessage("Study task created successfully.");
+      }
+
+      setShowModal(false);
+
+      setEditingTask(null);
+
+      setForm(initialForm);
+
+      await loadData();
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to save task."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  /* =====================================================
-     DELETE TASK
-  ===================================================== */
+  // ==========================================================
+  // COMPLETE
+  // ==========================================================
 
-  const deleteTask = (id) => {
-    setTasks((previous) =>
-      previous.filter(
-        (task) => task.id !== id
-      )
+  const completeTask = async (task) => {
+    try {
+      await completeStudyTask(task._id);
+
+      setMessage("Task completed successfully.");
+
+      await loadData();
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          "Unable to complete task."
+      );
+    }
+  };
+
+  // ==========================================================
+  // DELETE
+  // ==========================================================
+
+  const removeTask = async (task) => {
+    const confirmDelete = window.confirm(
+      `Delete "${task.title}"?`
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      await deleteStudyTask(task._id);
+
+      setMessage("Task deleted successfully.");
+
+      await loadData();
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          "Unable to delete task."
+      );
+    }
+  };
+
+  // ==========================================================
+  // RESCHEDULE
+  // ==========================================================
+
+  const rescheduleTask = async (task) => {
+    const newDate = window.prompt(
+      "Enter new date (YYYY-MM-DD):",
+      today()
+    );
+
+    if (!newDate) return;
+
+    try {
+      await rescheduleStudyTask(
+        task._id,
+        newDate
+      );
+
+      setMessage("Task rescheduled successfully.");
+
+      await loadData();
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          "Unable to reschedule task."
+      );
+    }
+  };
+
+  // ==========================================================
+  // DATE NAVIGATION
+  // ==========================================================
+
+  const changeDate = (amount) => {
+    const date = new Date(
+      `${selectedDate}T00:00:00`
+    );
+
+    date.setDate(date.getDate() + amount);
+
+    setSelectedDate(
+      `${date.getFullYear()}-${String(
+        date.getMonth() + 1
+      ).padStart(2, "0")}-${String(
+        date.getDate()
+      ).padStart(2, "0")}`
     );
   };
 
-  /* =====================================================
-     TOGGLE TASK
-  ===================================================== */
+  // ==========================================================
+  // AI FORM
+  // ==========================================================
 
-  const toggleTask = (id) => {
-    setTasks((previous) =>
-      previous.map((task) =>
-        task.id === id
-          ? {
-              ...task,
-              completed:
-                !task.completed,
-            }
-          : task
-      )
-    );
+  const changeAIForm = (e) => {
+    setAiForm({
+      ...aiForm,
+      [e.target.name]: e.target.value,
+    });
   };
 
-  /* =====================================================
-     TASK COUNT FOR CALENDAR
-  ===================================================== */
+  // ==========================================================
+  // AI PLAN
+  // ==========================================================
 
-  const getTaskCount = (
-    day
-  ) => {
-    const date = formatDate(
-      new Date(
-        currentMonth.getFullYear(),
-        currentMonth.getMonth(),
-        day
-      )
-    );
+  const createAIPlan = async (e) => {
+    e.preventDefault();
 
-    return tasks.filter(
-      (task) => task.date === date
-    ).length;
+    const subjects = aiForm.subjects
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const difficultSubjects =
+      aiForm.difficultSubjects
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+    if (!aiForm.examDate) {
+      setError("Please select exam date.");
+      return;
+    }
+
+    if (!subjects.length) {
+      setError("Please enter subjects.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+
+      const response =
+        await generateAIStudyPlan({
+          examDate: aiForm.examDate,
+          subjects,
+          dailyHours: Number(
+            aiForm.dailyHours
+          ),
+          difficultSubjects,
+        });
+
+      setAiPlan(
+        response?.plan ||
+          response?.data?.plan ||
+          []
+      );
+
+      setMessage("AI study plan generated.");
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "AI plan generation failed."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  /* =====================================================
-     RENDER
-  ===================================================== */
+  // ==========================================================
+  // SAVE AI PLAN
+  // ==========================================================
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+  const saveAIPlan = async () => {
+    try {
+      setSaving(true);
 
-      {/* =================================================
-          HEADER
-      ================================================= */}
+      let count = 0;
 
-      <motion.div
-        initial={{
-          opacity: 0,
-          y: 15,
-        }}
-        animate={{
-          opacity: 1,
-          y: 0,
-        }}
-        className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"
-      >
+      for (const item of aiPlan) {
+        await createStudyTask({
+          title: item.title,
+          subject: item.subject,
+          topic: item.topic || "",
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          priority:
+            item.priority || "Medium",
+          notes: item.notes || "",
+          examDate: aiForm.examDate,
+          reminderEnabled: true,
+          emailReminder: true,
+        });
 
-        <div>
+        count++;
+      }
 
-          <div className="flex items-center gap-2">
+      setMessage(
+        `${count} AI study sessions saved.`
+      );
 
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-md">
+      setAiPlan([]);
 
-              <CalendarDays size={19} />
+      setShowAIModal(false);
 
-            </div>
+      await loadData();
+    } catch (err) {
+      console.error(err);
 
-            <p className="text-xs font-bold tracking-wider text-indigo-600">
-              STUDY MANAGEMENT
-            </p>
+      setError(
+        err?.response?.data?.message ||
+          "Unable to save AI plan."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
+  // ==========================================================
+  // TASK CARD
+  // ==========================================================
+
+  const TaskCard = ({ task }) => {
+    const completed =
+      task.status === "Completed";
+
+    const missed =
+      task.status === "Missed";
+
+    return (
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <div className="flex gap-4">
+          <div className="pt-1">
+            {completed ? (
+              <CheckCircle2 className="h-6 w-6 text-green-500" />
+            ) : missed ? (
+              <AlertCircle className="h-6 w-6 text-red-500" />
+            ) : (
+              <Circle className="h-6 w-6 text-gray-300" />
+            )}
           </div>
 
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
-            Study Planner
-          </h1>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div>
+                <h3
+                  className={`text-lg font-semibold ${
+                    completed
+                      ? "text-gray-400 line-through"
+                      : "text-gray-800"
+                  }`}
+                >
+                  {task.title}
+                </h3>
 
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base">
-            Plan your study sessions, manage daily
-            tasks, and stay consistent with your learning goals.
-          </p>
+                <div className="mt-1 flex flex-wrap gap-2 text-sm text-gray-500">
+                  <span>
+                    {task.subject}
+                  </span>
 
-        </div>
-
-        <button
-          onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:shadow-xl"
-        >
-          <Plus size={18} />
-          Add Study Task
-        </button>
-
-      </motion.div>
-
-      {/* =================================================
-          STATISTICS
-      ================================================= */}
-
-      <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
-        <PlannerStat
-          icon={Target}
-          title="Total Tasks"
-          value={totalTasks}
-        />
-
-        <PlannerStat
-          icon={CheckCircle2}
-          title="Completed"
-          value={completedTasks}
-        />
-
-        <PlannerStat
-          icon={Clock}
-          title="Today's Tasks"
-          value={todayTasks.length}
-        />
-
-        <PlannerStat
-          icon={CalendarDays}
-          title="Progress"
-          value={`${progress}%`}
-        />
-
-      </div>
-
-      {/* =================================================
-          PROGRESS BAR
-      ================================================= */}
-
-      <motion.div
-        initial={{
-          opacity: 0,
-        }}
-        animate={{
-          opacity: 1,
-        }}
-        transition={{
-          delay: 0.15,
-        }}
-        className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-      >
-
-        <div className="flex items-center justify-between">
-
-          <div>
-
-            <p className="text-sm font-bold text-slate-800">
-              Your Study Progress
-            </p>
-
-            <p className="mt-1 text-xs text-slate-400">
-              Keep completing your planned sessions.
-            </p>
-
-          </div>
-
-          <span className="text-lg font-black text-indigo-600">
-            {progress}%
-          </span>
-
-        </div>
-
-        <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100">
-
-          <motion.div
-            initial={{
-              width: 0,
-            }}
-            animate={{
-              width: `${progress}%`,
-            }}
-            transition={{
-              duration: 0.8,
-            }}
-            className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-purple-600"
-          />
-
-        </div>
-
-      </motion.div>
-
-      {/* =================================================
-          MAIN AREA
-      ================================================= */}
-
-      <div className="mt-7 grid gap-6 lg:grid-cols-5">
-
-        {/* =================================================
-            CALENDAR
-        ================================================= */}
-
-        <motion.section
-          initial={{
-            opacity: 0,
-            x: -15,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            delay: 0.2,
-          }}
-          className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-3"
-        >
-
-          {/* Calendar Header */}
-
-          <div className="flex items-center justify-between">
-
-            <div>
-
-              <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                Calendar
-              </p>
-
-              <h2 className="mt-1 text-xl font-black text-slate-900">
-                {getMonthName(
-                  currentMonth
-                )}
-              </h2>
-
-            </div>
-
-            <div className="flex items-center gap-2">
-
-              <button
-                onClick={
-                  previousMonth
-                }
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600"
-              >
-                <ChevronLeft
-                  size={17}
-                />
-              </button>
-
-              <button
-                onClick={
-                  nextMonth
-                }
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600"
-              >
-                <ChevronRight
-                  size={17}
-                />
-              </button>
-
-            </div>
-
-          </div>
-
-          {/* Week Days */}
-
-          <div className="mt-6 grid grid-cols-7">
-
-            {[
-              "Sun",
-              "Mon",
-              "Tue",
-              "Wed",
-              "Thu",
-              "Fri",
-              "Sat",
-            ].map((day) => (
-
-              <div
-                key={day}
-                className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400"
-              >
-                {day}
+                  {task.topic && (
+                    <>
+                      <span>•</span>
+                      <span>
+                        {task.topic}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
 
-            ))}
+              <div className="flex gap-2">
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${priorityStyle(
+                    task.priority
+                  )}`}
+                >
+                  {task.priority}
+                </span>
 
-          </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle(
+                    task.status
+                  )}`}
+                >
+                  {task.status}
+                </span>
+              </div>
+            </div>
 
-          {/* Calendar */}
+            <div className="mt-4 flex flex-wrap gap-5 text-sm text-gray-500">
+              <span className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-blue-500" />
 
-          <div className="grid grid-cols-7 gap-1">
+                {task.startTime} -{" "}
+                {task.endTime}
+              </span>
 
-            {calendarDays.map(
-              (day, index) => {
+              {view === "weekly" && (
+                <span className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-purple-500" />
 
-                if (!day) {
-                  return (
-                    <div
-                      key={`empty-${index}`}
-                      className="min-h-[70px]"
-                    />
-                  );
-                }
+                  {formatDate(task.date)}
+                </span>
+              )}
+            </div>
 
-                const date =
-                  new Date(
-                    currentMonth.getFullYear(),
-                    currentMonth.getMonth(),
-                    day
-                  );
-
-                const selected =
-                  isSameDate(
-                    date,
-                    selectedDate
-                  );
-
-                const isToday =
-                  isSameDate(
-                    date,
-                    today
-                  );
-
-                const taskCount =
-                  getTaskCount(day);
-
-                return (
-                  <motion.button
-                    key={day}
-                    whileHover={{
-                      scale: 1.03,
-                    }}
-                    onClick={() =>
-                      selectCalendarDate(
-                        day
-                      )
-                    }
-                    className={`relative min-h-[70px] rounded-xl border p-2 text-left transition ${
-                      selected
-                        ? "border-indigo-300 bg-indigo-50 shadow-sm"
-                        : "border-transparent hover:border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-
-                    <div className="flex justify-between">
-
-                      <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${
-                          isToday
-                            ? "bg-gradient-to-br from-indigo-600 to-purple-600 text-white"
-                            : selected
-                            ? "text-indigo-700"
-                            : "text-slate-600"
-                        }`}
-                      >
-                        {day}
-                      </span>
-
-                    </div>
-
-                    {taskCount > 0 && (
-
-                      <div className="mt-2 flex gap-1">
-
-                        {[...Array(
-                          Math.min(
-                            taskCount,
-                            3
-                          )
-                        )].map(
-                          (_, i) => (
-                            <span
-                              key={i}
-                              className="h-1.5 w-1.5 rounded-full bg-indigo-500"
-                            />
-                          )
-                        )}
-
-                      </div>
-
-                    )}
-
-                    {taskCount > 0 && (
-
-                      <p className="mt-1 text-[9px] font-semibold text-indigo-500">
-                        {taskCount}{" "}
-                        {taskCount === 1
-                          ? "task"
-                          : "tasks"}
-                      </p>
-
-                    )}
-
-                  </motion.button>
-                );
-              }
+            {task.notes && (
+              <div className="mt-4 rounded-xl bg-gray-50 p-3 text-sm text-gray-500">
+                {task.notes}
+              </div>
             )}
 
-          </div>
-
-        </motion.section>
-
-        {/* =================================================
-            DAY TASKS
-        ================================================= */}
-
-        <motion.section
-          initial={{
-            opacity: 0,
-            x: 15,
-          }}
-          animate={{
-            opacity: 1,
-            x: 0,
-          }}
-          transition={{
-            delay: 0.25,
-          }}
-          className="rounded-3xl border border-slate-200 bg-white shadow-sm lg:col-span-2"
-        >
-
-          {/* Header */}
-
-          <div className="border-b border-slate-100 p-5">
-
-            <div className="flex items-start justify-between gap-3">
-
-              <div>
-
-                <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                  Selected Day
-                </p>
-
-                <h2 className="mt-1 text-xl font-black text-slate-900">
-                  {selectedDate.toLocaleDateString(
-                    "en-US",
-                    {
-                      weekday:
-                        "long",
-                      month:
-                        "short",
-                      day: "numeric",
-                    }
-                  )}
-                </h2>
-
-              </div>
-
-              <button
-                onClick={
-                  openAddModal
-                }
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition hover:bg-indigo-600 hover:text-white"
-              >
-                <Plus size={17} />
-              </button>
-
-            </div>
-
-            {/* Search */}
-
-            <div className="relative mt-4">
-
-              <Search
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-
-              <input
-                value={search}
-                onChange={(event) =>
-                  setSearch(
-                    event.target.value
-                  )
-                }
-                placeholder="Search tasks..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-xs outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-
-            </div>
-
-            {/* Filters */}
-
-            <div className="mt-3 flex gap-2 overflow-x-auto">
-
-              {[
-                "All",
-                "Pending",
-                "Completed",
-                "High",
-                "Medium",
-                "Low",
-              ].map(
-                (item) => (
-
-                  <button
-                    key={item}
-                    onClick={() =>
-                      setFilter(
-                        item
-                      )
-                    }
-                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[10px] font-bold transition ${
-                      filter === item
-                        ? "bg-indigo-600 text-white"
-                        : "bg-slate-100 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
-                    }`}
-                  >
-                    {item}
-                  </button>
-
-                )
+            <div className="mt-4 flex flex-wrap gap-2">
+              {!completed && (
+                <button
+                  onClick={() =>
+                    completeTask(task)
+                  }
+                  className="flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-xs font-medium text-green-600 hover:bg-green-100"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Complete
+                </button>
               )}
 
-            </div>
+              {missed && (
+                <button
+                  onClick={() =>
+                    rescheduleTask(task)
+                  }
+                  className="flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-2 text-xs font-medium text-orange-600 hover:bg-orange-100"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Reschedule
+                </button>
+              )}
 
+              <button
+                onClick={() =>
+                  openEdit(task)
+                }
+                className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-600 hover:bg-blue-100"
+              >
+                <Edit className="h-4 w-4" />
+                Edit
+              </button>
+
+              <button
+                onClick={() =>
+                  removeTask(task)
+                }
+                className="flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-100"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // ==========================================================
+  // STAT CARD
+  // ==========================================================
+
+  const StatCard = ({
+    title,
+    value,
+    subtitle,
+    icon: Icon,
+    iconBg,
+    iconColor,
+  }) => {
+    return (
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm text-gray-500">
+              {title}
+            </p>
+
+            <h3 className="mt-2 text-2xl font-bold text-gray-800">
+              {value}
+            </h3>
+
+            <p className="mt-1 text-xs text-gray-400">
+              {subtitle}
+            </p>
           </div>
 
-          {/* Task List */}
+          <div
+            className={`rounded-xl p-3 ${iconBg} ${iconColor}`}
+          >
+            <Icon className="h-5 w-5" />
+          </div>
+        </div>
+      </div>
+    );
+  };
 
-          <div className="max-h-[530px] overflow-y-auto p-4">
+  // ==========================================================
+  // RETURN
+  // ==========================================================
 
-            {selectedDateTasks.length >
-            0 ? (
+  return (
+    <div className="min-h-screen bg-gray-50 p-4 md:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl">
 
-              <div className="space-y-3">
+        {/* ================================================== */}
+        {/* HEADER */}
+        {/* ================================================== */}
 
-                <AnimatePresence>
-                  {selectedDateTasks.map(
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800 md:text-3xl">
+              Study Planner
+            </h1>
+
+            <p className="mt-1 text-sm text-gray-500">
+              Organize your study schedule and
+              track your academic progress.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Add Study Task
+            </button>
+          </div>
+        </div>
+
+        {/* ================================================== */}
+        {/* ALERT */}
+        {/* ================================================== */}
+
+        {message && (
+          <div className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+            {message}
+          </div>
+        )}
+
+        {error && (
+          <div className="mb-5 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+            <span>{error}</span>
+
+            <button
+              onClick={() =>
+                setError("")
+              }
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* ================================================== */}
+        {/* STATISTICS */}
+        {/* ================================================== */}
+
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Total Tasks"
+            value={stats.totalTasks || 0}
+            subtitle={`${stats.totalStudyHours || 0} total hours`}
+            icon={Target}
+            iconBg="bg-blue-50"
+            iconColor="text-blue-600"
+          />
+
+          <StatCard
+            title="Completed"
+            value={stats.completedTasks || 0}
+            subtitle={`${stats.completedStudyHours || 0} hours completed`}
+            icon={CheckCircle2}
+            iconBg="bg-green-50"
+            iconColor="text-green-600"
+          />
+
+          <StatCard
+            title="Pending"
+            value={stats.pendingTasks || 0}
+            subtitle="Tasks remaining"
+            icon={Clock}
+            iconBg="bg-orange-50"
+            iconColor="text-orange-600"
+          />
+
+          <StatCard
+            title="Completion Rate"
+            value={`${stats.completionPercentage || 0}%`}
+            subtitle={`${stats.missedTasks || 0} missed sessions`}
+            icon={BarChart3}
+            iconBg="bg-purple-50"
+            iconColor="text-purple-600"
+          />
+        </div>
+
+        {/* ================================================== */}
+        {/* PROGRESS */}
+        {/* ================================================== */}
+
+        <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="font-semibold text-gray-800">
+                Overall Study Progress
+              </h2>
+
+              <p className="text-sm text-gray-500">
+                Track your planned study sessions.
+              </p>
+            </div>
+
+            <span className="font-bold text-blue-600">
+              {stats.completionPercentage || 0}%
+            </span>
+          </div>
+
+          <div className="h-3 overflow-hidden rounded-full bg-gray-100">
+            <div
+              className="h-full rounded-full bg-blue-600 transition-all"
+              style={{
+                width: `${Math.min(
+                  stats.completionPercentage || 0,
+                  100
+                )}%`,
+              }}
+            />
+          </div>
+        </div>
+
+        {/* ================================================== */}
+        {/* PLANNER CARD */}
+        {/* ================================================== */}
+
+        <div className="rounded-2xl border border-gray-200 bg-white shadow-sm">
+
+          {/* TOOLBAR */}
+
+          <div className="flex flex-col gap-4 border-b border-gray-100 p-5 lg:flex-row lg:items-center lg:justify-between">
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() =>
+                  changeDate(-1)
+                }
+                className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+
+              <button
+                onClick={() =>
+                  setSelectedDate(today())
+                }
+                className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+              >
+                Today
+              </button>
+
+              <button
+                onClick={() =>
+                  changeDate(1)
+                }
+                className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+
+              <div className="ml-2">
+                <p className="font-semibold text-gray-800">
+                  {formatDate(selectedDate)}
+                </p>
+
+                <p className="text-xs text-gray-400">
+                  {formatDay(selectedDate)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-1">
+              <button
+                onClick={() =>
+                  setView("daily")
+                }
+                className={`rounded-md px-4 py-2 text-sm font-medium ${
+                  view === "daily"
+                    ? "bg-white text-blue-600 shadow-sm"
+                    : "text-gray-500"
+                }`}
+              >
+                Daily
+              </button>
+
+              <button
+                onClick={() =>
+                  setView("weekly")
+                }
+                className={`rounded-md px-4 py-2 text-sm font-medium ${
+                  view === "weekly"
+                    ? "bg-white text-blue-600 shadow-sm"
+                    : "text-gray-500"
+                }`}
+              >
+                Weekly
+              </button>
+            </div>
+          </div>
+
+          {/* WEEK */}
+          {view === "weekly" && (
+            <div className="grid grid-cols-2 gap-3 border-b border-gray-100 p-5 sm:grid-cols-4 lg:grid-cols-7">
+              {weekDates.map((date) => {
+                const count = tasks.filter(
+                  (task) =>
+                    task.date === date
+                ).length;
+
+                return (
+                  <button
+                    key={date}
+                    onClick={() =>
+                      setSelectedDate(date)
+                    }
+                    className={`rounded-xl border p-3 text-left ${
+                      date === selectedDate
+                        ? "border-blue-300 bg-blue-50"
+                        : "border-gray-200 bg-gray-50"
+                    }`}
+                  >
+                    <p className="text-xs text-gray-400">
+                      {new Date(
+                        `${date}T00:00:00`
+                      ).toLocaleDateString(
+                        "en-IN",
+                        {
+                          weekday:
+                            "short",
+                        }
+                      )}
+                    </p>
+
+                    <p className="mt-1 font-semibold text-gray-800">
+                      {new Date(
+                        `${date}T00:00:00`
+                      ).getDate()}
+                    </p>
+
+                    <p className="mt-1 text-xs text-gray-400">
+                      {count} tasks
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* TASK LIST */}
+
+          <div className="p-5">
+            {loading ? (
+              <div className="flex min-h-[250px] items-center justify-center">
+                <RefreshCw className="mr-2 h-5 w-5 animate-spin text-blue-600" />
+                <span className="text-gray-500">
+                  Loading planner...
+                </span>
+              </div>
+            ) : view === "daily" ? (
+              dailyTasks.length === 0 ? (
+                <EmptyState
+                  onAdd={openCreate}
+                />
+              ) : (
+                <div className="space-y-4">
+                  {dailyTasks.map(
                     (task) => (
-                      <StudyTask
-                        key={task.id}
+                      <TaskCard
+                        key={
+                          task._id
+                        }
                         task={task}
-                        onToggle={() =>
-                          toggleTask(
-                            task.id
-                          )
-                        }
-                        onEdit={() =>
-                          openEditModal(
-                            task
-                          )
-                        }
-                        onDelete={() =>
-                          deleteTask(
-                            task.id
-                          )
-                        }
                       />
                     )
                   )}
-                </AnimatePresence>
-
-              </div>
-
-            ) : (
-
-              <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
-
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-500">
-
-                  <CalendarDays
-                    size={25}
-                  />
-
                 </div>
-
-                <h3 className="mt-4 text-sm font-bold text-slate-800">
-                  No study tasks
-                </h3>
-
-                <p className="mt-1 max-w-xs text-xs leading-5 text-slate-400">
-                  There are no tasks planned for this date.
-                </p>
-
-                <button
-                  onClick={
-                    openAddModal
-                  }
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-md shadow-indigo-100 hover:bg-indigo-700"
-                >
-                  <Plus size={15} />
-                  Add Task
-                </button>
-
-              </div>
-
-            )}
-
-          </div>
-
-        </motion.section>
-
-      </div>
-
-      {/* =================================================
-          UPCOMING TASKS
-      ================================================= */}
-
-      <motion.section
-        initial={{
-          opacity: 0,
-          y: 15,
-        }}
-        animate={{
-          opacity: 1,
-          y: 0,
-        }}
-        transition={{
-          delay: 0.3,
-        }}
-        className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
-      >
-
-        <div className="flex items-center justify-between">
-
-          <div>
-
-            <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-              Stay Consistent
-            </p>
-
-            <h2 className="mt-1 text-xl font-black text-slate-900">
-              Upcoming Study Sessions
-            </h2>
-
-          </div>
-
-          <BookOpen
-            size={22}
-            className="text-indigo-500"
-          />
-
-        </div>
-
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-
-          {tasks
-            .filter(
-              (task) =>
-                task.date >=
-                formatDate(today)
-            )
-            .slice(0, 4)
-            .map((task) => (
-
-              <UpcomingTask
-                key={task.id}
-                task={task}
+              )
+            ) : weeklyTasks.length === 0 ? (
+              <EmptyState
+                onAdd={openCreate}
               />
+            ) : (
+              <div className="space-y-6">
+                {weekDates.map(
+                  (date) => {
+                    const items =
+                      weeklyTasks.filter(
+                        (task) =>
+                          task.date ===
+                          date
+                      );
 
-            ))}
+                    if (!items.length)
+                      return null;
 
+                    return (
+                      <div
+                        key={date}
+                      >
+                        <div className="mb-3 flex items-center gap-3">
+                          <div className="h-px flex-1 bg-gray-200" />
+
+                          <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">
+                            {formatDate(
+                              date
+                            )}
+                          </span>
+
+                          <div className="h-px flex-1 bg-gray-200" />
+                        </div>
+
+                        <div className="space-y-4">
+                          {items.map(
+                            (task) => (
+                              <TaskCard
+                                key={
+                                  task._id
+                                }
+                                task={
+                                  task
+                                }
+                              />
+                            )
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            )}
+          </div>
         </div>
-
-      </motion.section>
-
-      {/* =================================================
-          MODAL
-      ================================================= */}
-
-      <AnimatePresence>
-
-        {showModal && (
-
-          <TaskModal
-            form={form}
-            editingTask={
-              editingTask
-            }
-            onChange={
-              handleChange
-            }
-            onClose={
-              closeModal
-            }
-            onSubmit={
-              saveTask
-            }
-          />
-
-        )}
-
-      </AnimatePresence>
-
-    </div>
-  );
-}
-
-/* =====================================================
-   STAT CARD
-===================================================== */
-
-function PlannerStat({
-  icon: Icon,
-  title,
-  value,
-}) {
-  return (
-    <motion.div
-      whileHover={{
-        y: -3,
-      }}
-      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-100 hover:shadow-lg hover:shadow-indigo-100/40"
-    >
-
-      <div className="flex items-center justify-between">
-
-        <div>
-
-          <p className="text-sm text-slate-500">
-            {title}
-          </p>
-
-          <p className="mt-2 text-2xl font-black text-slate-900">
-            {value}
-          </p>
-
-        </div>
-
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-
-          <Icon size={20} />
-
-        </div>
-
       </div>
 
-    </motion.div>
-  );
-}
+      {/* ====================================================== */}
+      {/* CREATE / EDIT MODAL */}
+      {/* ====================================================== */}
 
-/* =====================================================
-   STUDY TASK
-===================================================== */
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
 
-function StudyTask({
-  task,
-  onToggle,
-  onEdit,
-  onDelete,
-}) {
-  const priorityStyles = {
-    High: "bg-red-50 text-red-600",
-    Medium:
-      "bg-amber-50 text-amber-600",
-    Low: "bg-emerald-50 text-emerald-600",
-  };
+            <div className="flex items-center justify-between border-b border-gray-100 p-5">
+              <div>
+                <h2 className="text-xl font-bold text-gray-800">
+                  {editingTask
+                    ? "Edit Study Task"
+                    : "Add Study Task"}
+                </h2>
 
-  return (
-    <motion.div
-      layout
-      initial={{
-        opacity: 0,
-        y: 10,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      exit={{
-        opacity: 0,
-        scale: 0.95,
-      }}
-      className={`group rounded-2xl border p-4 transition ${
-        task.completed
-          ? "border-emerald-100 bg-emerald-50/40"
-          : "border-slate-100 bg-white hover:border-indigo-100 hover:shadow-md"
-      }`}
-    >
-
-      <div className="flex gap-3">
-
-        {/* Complete Button */}
-
-        <button
-          onClick={onToggle}
-          className="mt-0.5 shrink-0"
-        >
-
-          {task.completed ? (
-
-            <CheckCircle2
-              size={21}
-              className="text-emerald-500"
-              fill="currentColor"
-              strokeWidth={1.5}
-            />
-
-          ) : (
-
-            <Circle
-              size={21}
-              className="text-slate-300 transition hover:text-indigo-500"
-            />
-
-          )}
-
-        </button>
-
-        {/* Content */}
-
-        <div className="min-w-0 flex-1">
-
-          <div className="flex items-start justify-between gap-2">
-
-            <div>
-
-              <h3
-                className={`text-sm font-bold ${
-                  task.completed
-                    ? "text-slate-400 line-through"
-                    : "text-slate-800"
-                }`}
-              >
-                {task.title}
-              </h3>
-
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-
-                <span className="rounded-full bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-600">
-                  {task.subject}
-                </span>
-
-                <span className="flex items-center gap-1 text-[10px] text-slate-400">
-                  <Clock
-                    size={11}
-                  />
-                  {task.startTime}
-                  {" - "}
-                  {task.endTime}
-                </span>
-
+                <p className="mt-1 text-sm text-gray-500">
+                  Create your study session.
+                </p>
               </div>
 
+              <button
+                onClick={() =>
+                  setShowModal(false)
+                }
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            <span
-              className={`rounded-full px-2 py-1 text-[9px] font-bold ${
-                priorityStyles[
-                  task.priority
-                ]
-              }`}
+            <form
+              onSubmit={saveTask}
+              className="p-5"
             >
-              {task.priority}
-            </span>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
 
-          </div>
-
-          {/* Actions */}
-
-          <div className="mt-3 flex items-center gap-2 opacity-100 sm:opacity-0 sm:transition sm:group-hover:opacity-100">
-
-            <button
-              onClick={onEdit}
-              className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-semibold text-slate-500 transition hover:bg-indigo-50 hover:text-indigo-600"
-            >
-              <Edit3
-                size={12}
-              />
-              Edit
-            </button>
-
-            <button
-              onClick={onDelete}
-              className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-semibold text-slate-500 transition hover:bg-red-50 hover:text-red-600"
-            >
-              <Trash2
-                size={12}
-              />
-              Delete
-            </button>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </motion.div>
-  );
-}
-
-/* =====================================================
-   UPCOMING TASK
-===================================================== */
-
-function UpcomingTask({
-  task,
-}) {
-  const date = new Date(
-    `${task.date}T00:00:00`
-  );
-
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 transition hover:border-indigo-100 hover:bg-indigo-50/40">
-
-      <div className="flex items-center justify-between">
-
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
-          <BookOpen
-            size={16}
-          />
-        </span>
-
-        <span className="text-[10px] font-semibold text-slate-400">
-          {date.toLocaleDateString(
-            "en-US",
-            {
-              month: "short",
-              day: "numeric",
-            }
-          )}
-        </span>
-
-      </div>
-
-      <h3 className="mt-4 truncate text-sm font-bold text-slate-800">
-        {task.title}
-      </h3>
-
-      <p className="mt-1 text-[10px] text-slate-400">
-        {task.subject}
-      </p>
-
-      <div className="mt-3 flex items-center gap-1 text-[10px] font-semibold text-indigo-600">
-        <Clock size={11} />
-        {task.startTime}
-      </div>
-
-    </div>
-  );
-}
-
-/* =====================================================
-   TASK MODAL
-===================================================== */
-
-function TaskModal({
-  form,
-  editingTask,
-  onChange,
-  onClose,
-  onSubmit,
-}) {
-  return (
-    <motion.div
-      initial={{
-        opacity: 0,
-      }}
-      animate={{
-        opacity: 1,
-      }}
-      exit={{
-        opacity: 0,
-      }}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-sm"
-      onMouseDown={onClose}
-    >
-
-      <motion.div
-        initial={{
-          opacity: 0,
-          scale: 0.95,
-          y: 20,
-        }}
-        animate={{
-          opacity: 1,
-          scale: 1,
-          y: 0,
-        }}
-        exit={{
-          opacity: 0,
-          scale: 0.95,
-          y: 20,
-        }}
-        onMouseDown={(event) =>
-          event.stopPropagation()
-        }
-        className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
-      >
-
-        {/* Header */}
-
-        <div className="flex items-center justify-between border-b border-slate-100 p-5">
-
-          <div>
-
-            <div className="flex items-center gap-2">
-
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-
-                <CalendarDays
-                  size={18}
+                <Input
+                  label="Task Title *"
+                  name="title"
+                  value={form.title}
+                  onChange={changeForm}
+                  placeholder="e.g. Learn React Hooks"
+                  full
                 />
 
+                <Input
+                  label="Subject *"
+                  name="subject"
+                  value={form.subject}
+                  onChange={changeForm}
+                  placeholder="e.g. Web Development"
+                />
+
+                <Input
+                  label="Topic"
+                  name="topic"
+                  value={form.topic}
+                  onChange={changeForm}
+                  placeholder="e.g. useEffect"
+                />
+
+                <Input
+                  label="Study Date *"
+                  type="date"
+                  name="date"
+                  value={form.date}
+                  onChange={changeForm}
+                />
+
+                <Input
+                  label="Start Time *"
+                  type="time"
+                  name="startTime"
+                  value={form.startTime}
+                  onChange={changeForm}
+                />
+
+                <Input
+                  label="End Time *"
+                  type="time"
+                  name="endTime"
+                  value={form.endTime}
+                  onChange={changeForm}
+                />
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700">
+                    Priority
+                  </label>
+
+                  <select
+                    name="priority"
+                    value={form.priority}
+                    onChange={changeForm}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none focus:border-blue-500"
+                  >
+                    <option>
+                      Low
+                    </option>
+
+                    <option>
+                      Medium
+                    </option>
+
+                    <option>
+                      High
+                    </option>
+                  </select>
+                </div>
+
+                <Input
+                  label="Exam Date"
+                  type="date"
+                  name="examDate"
+                  value={form.examDate}
+                  onChange={changeForm}
+                />
+
+                <Input
+                  label="Deadline"
+                  type="date"
+                  name="deadline"
+                  value={form.deadline}
+                  onChange={changeForm}
+                />
+
+                {/* EMAIL REMINDER SETTINGS */}
+                <div className="md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/70 p-4">
+                  <h3 className="text-sm font-semibold text-gray-800">
+                    Study Reminders
+                  </h3>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Choose whether AI StudyMate should remind you about this session.
+                  </p>
+
+                  <label className="mt-4 flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      name="reminderEnabled"
+                      checked={Boolean(form.reminderEnabled)}
+                      onChange={changeForm}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-gray-700">Enable study reminders</span>
+                      <span className="mt-0.5 block text-xs text-gray-500">Turn reminders on or off for this task.</span>
+                    </span>
+                  </label>
+
+                  <label className="mt-3 flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      name="emailReminder"
+                      checked={Boolean(form.emailReminder)}
+                      onChange={changeForm}
+                      disabled={!form.reminderEnabled}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
+                    />
+                    <span>
+                      <span className={`block text-sm font-medium ${form.reminderEnabled ? "text-gray-700" : "text-gray-400"}`}>Email reminder</span>
+                      <span className="mt-0.5 block text-xs text-gray-500">Send an email at the study start time. Your backend must be running.</span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="mb-2 block text-sm font-medium text-gray-700">
+                    Notes
+                  </label>
+
+                  <textarea
+                    name="notes"
+                    value={form.notes}
+                    onChange={changeForm}
+                    rows="4"
+                    placeholder="Add study notes..."
+                    className="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-700 outline-none focus:border-blue-500"
+                  />
+                </div>
               </div>
 
-              <h2 className="text-lg font-black text-slate-900">
-                {editingTask
-                  ? "Edit Study Task"
-                  : "Create Study Task"}
-              </h2>
+              <div className="mt-6 flex justify-end gap-3 border-t border-gray-100 pt-5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowModal(false)
+                  }
+                  className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
 
-            </div>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
 
-            <p className="mt-1 text-xs text-slate-400">
-              Plan your next focused study session.
-            </p>
-
+                  {saving
+                    ? "Saving..."
+                    : editingTask
+                    ? "Update Task"
+                    : "Create Task"}
+                </button>
+              </div>
+            </form>
           </div>
-
-          <button
-            onClick={onClose}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-          >
-            <X size={18} />
-          </button>
-
         </div>
+      )}
 
-        {/* Form */}
+      {/* ====================================================== */}
+      {/* AI MODAL */}
+      {/* ====================================================== */}
 
-        <form
-          onSubmit={onSubmit}
-          className="space-y-5 p-5"
-        >
+      {showAIModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/30 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl">
 
-          {/* Title */}
+            <div className="flex items-center justify-between border-b border-gray-100 p-5">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-purple-50 p-3">
+                  <Sparkles className="h-6 w-6 text-purple-600" />
+                </div>
 
-          <div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-800">
+                    AI Study Planner
+                  </h2>
 
-            <label className="mb-2 block text-xs font-bold text-slate-700">
-              Task Title
-            </label>
+                  <p className="text-sm text-gray-500">
+                    Generate a personalized study schedule.
+                  </p>
+                </div>
+              </div>
 
-            <input
-              name="title"
-              value={form.title}
-              onChange={onChange}
-              placeholder="e.g. Learn React Hooks"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              required
-            />
-
-          </div>
-
-          {/* Subject */}
-
-          <div>
-
-            <label className="mb-2 block text-xs font-bold text-slate-700">
-              Subject
-            </label>
-
-            <input
-              name="subject"
-              value={form.subject}
-              onChange={onChange}
-              placeholder="e.g. React"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              required
-            />
-
-          </div>
-
-          {/* Date */}
-
-          <div>
-
-            <label className="mb-2 block text-xs font-bold text-slate-700">
-              Study Date
-            </label>
-
-            <input
-              type="date"
-              name="date"
-              value={form.date}
-              onChange={onChange}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              required
-            />
-
-          </div>
-
-          {/* Time */}
-
-          <div className="grid grid-cols-2 gap-4">
-
-            <div>
-
-              <label className="mb-2 block text-xs font-bold text-slate-700">
-                Start Time
-              </label>
-
-              <input
-                type="time"
-                name="startTime"
-                value={
-                  form.startTime
+              <button
+                onClick={() =>
+                  setShowAIModal(false)
                 }
-                onChange={onChange}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                required
-              />
-
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            <div>
+            <form
+              onSubmit={createAIPlan}
+              className="space-y-5 p-5"
+            >
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
 
-              <label className="mb-2 block text-xs font-bold text-slate-700">
-                End Time
-              </label>
+                <Input
+                  label="Exam Date *"
+                  type="date"
+                  name="examDate"
+                  value={
+                    aiForm.examDate
+                  }
+                  onChange={
+                    changeAIForm
+                  }
+                />
 
-              <input
-                type="time"
-                name="endTime"
-                value={
-                  form.endTime
-                }
-                onChange={onChange}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-indigo-300 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                required
-              />
+                <Input
+                  label="Study Hours Per Day"
+                  type="number"
+                  min="1"
+                  max="12"
+                  step="0.5"
+                  name="dailyHours"
+                  value={
+                    aiForm.dailyHours
+                  }
+                  onChange={
+                    changeAIForm
+                  }
+                />
 
-            </div>
+                <Input
+                  label="Subjects *"
+                  name="subjects"
+                  value={
+                    aiForm.subjects
+                  }
+                  onChange={
+                    changeAIForm
+                  }
+                  placeholder="Java, DBMS, React, AI"
+                  full
+                />
 
-          </div>
+                <Input
+                  label="Difficult Subjects"
+                  name="difficultSubjects"
+                  value={
+                    aiForm.difficultSubjects
+                  }
+                  onChange={
+                    changeAIForm
+                  }
+                  placeholder="DBMS, Machine Learning"
+                  full
+                />
+              </div>
 
-          {/* Priority */}
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 px-5 py-3 font-semibold text-white hover:bg-purple-700 disabled:opacity-50"
+              >
+                <Sparkles className="h-4 w-4" />
 
-          <div>
+                {saving
+                  ? "Generating..."
+                  : "Generate AI Study Plan"}
+              </button>
+            </form>
 
-            <label className="mb-2 block text-xs font-bold text-slate-700">
-              Priority
-            </label>
+            {aiPlan.length > 0 && (
+              <div className="border-t border-gray-100 p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold text-gray-800">
+                      Generated Plan
+                    </h3>
 
-            <div className="grid grid-cols-3 gap-2">
-
-              {[
-                "Low",
-                "Medium",
-                "High",
-              ].map(
-                (priority) => (
+                    <p className="text-sm text-gray-500">
+                      {aiPlan.length} study sessions
+                    </p>
+                  </div>
 
                   <button
-                    type="button"
-                    key={priority}
-                    onClick={() =>
-                      onChange({
-                        target: {
-                          name: "priority",
-                          value:
-                            priority,
-                        },
-                      })
-                    }
-                    className={`rounded-xl border py-2.5 text-xs font-bold transition ${
-                      form.priority ===
-                      priority
-                        ? priority ===
-                          "High"
-                          ? "border-red-200 bg-red-50 text-red-600"
-                          : priority ===
-                            "Medium"
-                          ? "border-amber-200 bg-amber-50 text-amber-600"
-                          : "border-emerald-200 bg-emerald-50 text-emerald-600"
-                        : "border-slate-200 bg-slate-50 text-slate-500 hover:border-indigo-200 hover:text-indigo-600"
-                    }`}
+                    onClick={saveAIPlan}
+                    disabled={saving}
+                    className="flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
                   >
-                    {priority}
+                    <Save className="h-4 w-4" />
+                    Save All
                   </button>
+                </div>
 
-                )
-              )}
+                <div className="max-h-[400px] space-y-3 overflow-y-auto">
+                  {aiPlan.map(
+                    (item, index) => (
+                      <div
+                        key={index}
+                        className="rounded-xl border border-gray-200 bg-gray-50 p-4"
+                      >
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <h4 className="font-semibold text-gray-800">
+                              {item.title}
+                            </h4>
 
-            </div>
+                            <p className="mt-1 text-sm text-gray-500">
+                              {item.subject}
 
+                              {item.topic &&
+                                ` • ${item.topic}`}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`rounded-full border px-3 py-1 text-xs ${priorityStyle(
+                              item.priority
+                            )}`}
+                          >
+                            {item.priority}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-500">
+                          <span>
+                            📅{" "}
+                            {formatDate(
+                              item.date
+                            )}
+                          </span>
+
+                          <span>
+                            🕐{" "}
+                            {item.startTime}{" "}
+                            -{" "}
+                            {item.endTime}
+                          </span>
+                        </div>
+
+                        {item.notes && (
+                          <p className="mt-3 text-xs text-gray-500">
+                            {item.notes}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
           </div>
-
-          {/* Buttons */}
-
-          <div className="flex gap-3 pt-2">
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-100 transition hover:-translate-y-0.5 hover:shadow-xl"
-            >
-              {editingTask
-                ? "Update Task"
-                : "Create Task"}
-            </button>
-
-          </div>
-
-        </form>
-
-      </motion.div>
-
-    </motion.div>
+        </div>
+      )}
+    </div>
   );
-}
+};
+
+// ============================================================
+// INPUT COMPONENT
+// ============================================================
+
+const Input = ({
+  label,
+  name,
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+  min,
+  max,
+  step,
+  full = false,
+}) => {
+  return (
+    <div
+      className={
+        full ? "md:col-span-2" : ""
+      }
+    >
+      <label className="mb-2 block text-sm font-medium text-gray-700">
+        {label}
+      </label>
+
+      <input
+        type={type}
+        name={name}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        min={min}
+        max={max}
+        step={step}
+        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+      />
+    </div>
+  );
+};
+
+// ============================================================
+// EMPTY STATE
+// ============================================================
+
+const EmptyState = ({ onAdd }) => {
+  return (
+    <div className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-gray-50 text-center">
+      <div className="rounded-2xl bg-blue-50 p-4">
+        <BookOpen className="h-8 w-8 text-blue-600" />
+      </div>
+
+      <h3 className="mt-4 text-lg font-semibold text-gray-800">
+        No study sessions
+      </h3>
+
+      <p className="mt-1 max-w-md text-sm text-gray-500">
+        You don't have any study tasks planned for
+        this date.
+      </p>
+
+      <button
+        onClick={onAdd}
+        className="mt-5 flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+      >
+        <Plus className="h-4 w-4" />
+        Add Study Task
+      </button>
+    </div>
+  );
+};
 
 export default StudyPlanner;

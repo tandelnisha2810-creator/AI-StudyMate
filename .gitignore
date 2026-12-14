@@ -109,3 +109,33 @@ uploads/
 serviceAccountKey.json
 firebase-adminsdk*.json
 *-firebase-adminsdk*.json
+
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Firebase credentials
+serviceAccountKey.json
+*serviceAccountKey*.json
+
+# Build files
+dist/
+build/
+
+# Logs
+*.log
+
+# Temporary files
+.DS_Store
+.vscode/
+
+# Uploaded files
+backend/uploads/
+
+# Archives
+backend.zip

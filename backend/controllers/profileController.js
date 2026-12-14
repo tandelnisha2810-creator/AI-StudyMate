@@ -1,6 +1,7 @@
 import User from "../models/User.js";
 import { adminAuth } from "../config/firebaseAdmin.js";
 
+
 // ==========================================
 // GET CURRENT USER PROFILE
 // ==========================================
@@ -10,37 +11,88 @@ export const getProfile = async (
   res
 ) => {
   try {
+
+    // ==========================================
+    // CHECK AUTHENTICATED USER
+    // ==========================================
+
+    if (!req.user || !req.user.uid) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+    }
+
+
+    // ==========================================
+    // GET FIREBASE UID
+    // ==========================================
+
     const firebaseUID =
-      req.firebaseUser.uid;
+      req.user.uid;
+
+
+    console.log(
+      "Loading profile for Firebase UID:",
+      firebaseUID
+    );
+
+
+    // ==========================================
+    // FIND USER IN MONGODB
+    // ==========================================
 
     const user =
       await User.findOne({
         firebaseUID,
       }).select("-__v");
 
+
+    // ==========================================
+    // USER NOT FOUND
+    // ==========================================
+
     if (!user) {
+
       return res.status(404).json({
         success: false,
         message: "User profile not found.",
       });
     }
 
+
+    // ==========================================
+    // RETURN PROFILE
+    // ==========================================
+
     return res.status(200).json({
+
       success: true,
+
       user,
+
     });
+
   } catch (error) {
+
     console.error(
       "Get profile error:",
       error
     );
 
+
     return res.status(500).json({
+
       success: false,
-      message: "Failed to fetch profile.",
+
+      message:
+        "Failed to fetch profile.",
+
     });
   }
 };
+
+
 
 // ==========================================
 // UPDATE CURRENT USER PROFILE
@@ -50,14 +102,50 @@ export const updateProfile = async (
   req,
   res
 ) => {
-  try {
-    const firebaseUID =
-      req.firebaseUser.uid;
 
-    const { name } = req.body;
+  try {
 
     // ==========================================
-    // Validate Name
+    // CHECK AUTHENTICATED USER
+    // ==========================================
+
+    if (!req.user || !req.user.uid) {
+
+      return res.status(401).json({
+
+        success: false,
+
+        message:
+          "Authentication required.",
+
+      });
+    }
+
+
+    // ==========================================
+    // GET FIREBASE UID
+    // ==========================================
+
+    const firebaseUID =
+      req.user.uid;
+
+
+    console.log(
+      "Updating profile for Firebase UID:",
+      firebaseUID
+    );
+
+
+    // ==========================================
+    // GET NAME FROM REQUEST
+    // ==========================================
+
+    const { name } =
+      req.body;
+
+
+    // ==========================================
+    // VALIDATE NAME
     // ==========================================
 
     if (
@@ -65,33 +153,66 @@ export const updateProfile = async (
       typeof name !== "string" ||
       !name.trim()
     ) {
+
       return res.status(400).json({
+
         success: false,
-        message: "Name is required.",
+
+        message:
+          "Name is required.",
+
       });
     }
+
+
+    // ==========================================
+    // CLEAN NAME
+    // ==========================================
 
     const cleanName =
       name.trim();
 
-    if (cleanName.length < 2) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Name must contain at least 2 characters.",
-      });
-    }
-
-    if (cleanName.length > 50) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Name cannot exceed 50 characters.",
-      });
-    }
 
     // ==========================================
-    // Find MongoDB User
+    // MINIMUM NAME LENGTH
+    // ==========================================
+
+    if (
+      cleanName.length < 2
+    ) {
+
+      return res.status(400).json({
+
+        success: false,
+
+        message:
+          "Name must contain at least 2 characters.",
+
+      });
+    }
+
+
+    // ==========================================
+    // MAXIMUM NAME LENGTH
+    // ==========================================
+
+    if (
+      cleanName.length > 50
+    ) {
+
+      return res.status(400).json({
+
+        success: false,
+
+        message:
+          "Name cannot exceed 50 characters.",
+
+      });
+    }
+
+
+    // ==========================================
+    // FIND USER IN MONGODB
     // ==========================================
 
     const user =
@@ -99,54 +220,98 @@ export const updateProfile = async (
         firebaseUID,
       });
 
+
+    // ==========================================
+    // USER NOT FOUND
+    // ==========================================
+
     if (!user) {
+
       return res.status(404).json({
+
         success: false,
-        message: "User profile not found.",
+
+        message:
+          "User profile not found.",
+
       });
     }
 
+
     // ==========================================
-    // Update MongoDB
+    // UPDATE MONGODB NAME
     // ==========================================
 
     user.name =
       cleanName;
 
+
     await user.save();
 
-    // ==========================================
-    // Update Firebase Display Name
-    // ==========================================
-
-    await adminAuth.updateUser(
-      firebaseUID,
-      {
-        displayName:
-          cleanName,
-      }
-    );
 
     // ==========================================
-    // Return Updated User
+    // UPDATE FIREBASE DISPLAY NAME
     // ==========================================
+
+    try {
+
+      await adminAuth.updateUser(
+        firebaseUID,
+        {
+          displayName:
+            cleanName,
+        }
+      );
+
+    } catch (firebaseError) {
+
+      console.error(
+        "Firebase display name update error:",
+        firebaseError
+      );
+
+      // MongoDB update already succeeded.
+      // We don't fail the whole request here.
+    }
+
+
+    // ==========================================
+    // RETURN UPDATED USER
+    // ==========================================
+
+    const updatedUser =
+      await User.findOne({
+        firebaseUID,
+      }).select("-__v");
+
 
     return res.status(200).json({
+
       success: true,
+
       message:
         "Profile updated successfully.",
-      user,
+
+      user:
+        updatedUser,
+
     });
+
   } catch (error) {
+
     console.error(
       "Update profile error:",
       error
     );
 
+
     return res.status(500).json({
+
       success: false,
+
       message:
         "Failed to update profile.",
+
     });
   }
 };

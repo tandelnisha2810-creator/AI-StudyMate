@@ -9,20 +9,15 @@ import {
   Target,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import heroImage from "../assets/hero.png";
 
 function Hero() {
   return (
-    <section
-      id="home"
-      className="relative overflow-hidden bg-gradient-to-br from-indigo-50 via-white to-purple-50 pt-32"
-    >
+    <section id="home" className="hero-section relative overflow-hidden pt-32">
+      <div className="hero-glow hero-glow-one" />
+      <div className="hero-glow hero-glow-two" />
 
-      {/* Background blobs */}
-      <div className="absolute left-0 top-20 h-72 w-72 rounded-full bg-indigo-300/20 blur-3xl" />
-
-      <div className="absolute right-0 top-40 h-96 w-96 rounded-full bg-purple-300/20 blur-3xl" />
-
-      <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-6 pb-24 pt-16 lg:grid-cols-2">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 pb-20 pt-12 lg:grid-cols-[1.05fr_.95fr]">
 
         {/* Left Content */}
         <motion.div
@@ -31,29 +26,21 @@ function Hero() {
           transition={{ duration: 0.7 }}
         >
 
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-4 py-2 text-sm font-medium text-indigo-700 shadow-sm">
+          <div className="hero-eyebrow mb-6 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold">
 
             <Sparkles size={16} />
 
-            AI-powered learning assistant
+            Your AI-Powered Study Partner ✨
 
           </div>
 
-          <h1 className="max-w-3xl text-5xl font-black leading-tight tracking-tight text-slate-900 md:text-6xl">
-
-            Your{" "}
-
-            <span className="bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-              AI-Powered
-            </span>{" "}
-
-            Study Companion
+          <h1 className="hero-heading max-w-3xl font-black">
+            Study <span className="brand-gradient-text">Smarter</span>, Not Harder
 
           </h1>
 
-          <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-            Study smarter, stay organized, and prepare for your future with
-            one intelligent learning platform.
+          <p className="hero-copy mt-6 max-w-xl text-lg leading-8">
+            Plan, learn, create notes, track progress and get AI-powered help — all in one place.
           </p>
 
           <div className="mt-8 flex flex-col gap-4 sm:flex-row">
@@ -62,7 +49,7 @@ function Hero() {
               to="/register"
               className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-3.5 font-semibold text-white shadow-xl shadow-indigo-200 transition hover:-translate-y-1"
             >
-              Start Learning
+              Get Started
 
               <ArrowRight
                 size={18}
@@ -75,7 +62,7 @@ function Hero() {
               href="#features"
               className="inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-3.5 font-semibold text-slate-700 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
             >
-              Explore Features
+              Watch Demo
             </a>
 
           </div>
@@ -117,6 +104,9 @@ function Hero() {
           transition={{ duration: 0.8 }}
           className="relative mx-auto w-full max-w-xl"
         >
+          <div className="hero-illustration" aria-hidden="true">
+            <img src={heroImage} alt="" />
+          </div>
 
           {/* Main Dashboard */}
           <div className="relative rounded-3xl border border-white/80 bg-white/80 p-5 shadow-2xl shadow-indigo-200/50 backdrop-blur-xl">

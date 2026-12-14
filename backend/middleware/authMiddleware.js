@@ -1,40 +1,18 @@
 import { adminAuth } from "../config/firebaseAdmin.js";
 
-const authMiddleware = async (
-  req,
-  res,
-  next
-) => {
+/* Verify Firebase ID tokens for protected API routes. */
+const authMiddleware = async (req, res, next) => {
   try {
-    // ==========================================
-    // Get Authorization Header
-    // ==========================================
+    const authHeader = req.headers.authorization || "";
 
-    const authHeader =
-      req.headers.authorization;
-
-    if (!authHeader) {
+    if (!authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
-        message: "Authorization token is required.",
+        message: "Authentication required. Send Authorization: Bearer <Firebase ID token>.",
       });
     }
 
-    // Expected:
-    // Authorization: Bearer FIREBASE_ID_TOKEN
-
-    if (
-      !authHeader.startsWith("Bearer ")
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid authorization format.",
-      });
-    }
-
-    const idToken =
-      authHeader.split("Bearer ")[1];
-
+    const idToken = authHeader.slice(7).trim();
     if (!idToken) {
       return res.status(401).json({
         success: false,
@@ -42,34 +20,64 @@ const authMiddleware = async (
       });
     }
 
-    // ==========================================
-    // Verify Firebase Token
-    // ==========================================
+    const decodedToken = await adminAuth.verifyIdToken(idToken);
+    req.user = {
+      uid: decodedToken.uid,
+      email: (decodedToken.email || "").trim(),
+      name: decodedToken.name || decodedToken.email?.split("@")[0] || "Student",
+      picture: decodedToken.picture || "",
+    };
 
-    const decodedToken =
-      await adminAuth.verifyIdToken(
-        idToken
-      );
-
-    // ==========================================
-    // Attach Firebase User
-    // ==========================================
-
-    req.firebaseUser = decodedToken;
-
-    next();
+    console.log("Authenticated user:", req.user.email || req.user.uid);
+    return next();
   } catch (error) {
-    console.error(
-      "Authentication middleware error:",
-      error
-    );
-
+    console.error("Firebase Authentication Error:", error.code || "unknown", error.message);
     return res.status(401).json({
       success: false,
-      message:
-        "Invalid or expired authentication token.",
+      message: "Invalid or expired authentication token.",
     });
   }
 };
 
+/*
+ * Admin allowlist:
+ * - ADMIN_EMAILS supports one or more comma/semicolon separated emails.
+ * - ADMIN_EMAIL is supported as a backwards-compatible single-email fallback.
+ * Keep these values in backend/.env; never put them in frontend code.
+ */
+export const adminOnly = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ success: false, message: "Authentication required." });
+  }
+
+  const fromList = (process.env.ADMIN_EMAILS || "")
+    .split(/[;,]/)
+    .map((email) => email.trim().replace(/^['"]|['"]$/g, "").toLowerCase())
+    .filter(Boolean);
+
+  const legacySingleEmail = (process.env.ADMIN_EMAIL || "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .toLowerCase();
+
+  const allowedEmails = new Set([...fromList, ...(legacySingleEmail ? [legacySingleEmail] : [])]);
+  const currentEmail = (req.user.email || "").trim().toLowerCase();
+
+  if (!currentEmail || !allowedEmails.has(currentEmail)) {
+    console.warn("[Admin Auth] Access denied: authenticated email did not match admin allowlist.", {
+      emailPresent: Boolean(currentEmail),
+      adminEmailsConfigured: fromList.length > 0,
+      legacyAdminEmailConfigured: Boolean(legacySingleEmail),
+    });
+    return res.status(403).json({
+      success: false,
+      message: "Admin access required. Set ADMIN_EMAILS or ADMIN_EMAIL in backend/.env to the exact email used for Firebase admin login.",
+    });
+  }
+
+  req.user.role = "admin";
+  return next();
+};
+
+export const protect = authMiddleware;
 export default authMiddleware;

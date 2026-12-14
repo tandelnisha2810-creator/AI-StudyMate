@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
 import { motion } from "framer-motion";
 import {
   TrendingUp,
@@ -23,227 +24,253 @@ import {
   Activity,
   Star,
   Zap,
+  RefreshCw,
+  LoaderCircle,
 } from "lucide-react";
+import { auth } from "../../config/firebase";
 
-/* =====================================================
-   DEMO DATA
-===================================================== */
-
-const weeklyStudyData = [
-  {
-    day: "Mon",
-    hours: 2.5,
-  },
-  {
-    day: "Tue",
-    hours: 3.2,
-  },
-  {
-    day: "Wed",
-    hours: 1.8,
-  },
-  {
-    day: "Thu",
-    hours: 4.1,
-  },
-  {
-    day: "Fri",
-    hours: 3.5,
-  },
-  {
-    day: "Sat",
-    hours: 5.2,
-  },
-  {
-    day: "Sun",
-    hours: 3.8,
-  },
-];
-
-const subjects = [
-  {
-    name: "JavaScript",
-    progress: 82,
-    score: 88,
-    questions: 120,
-    color: "indigo",
-  },
-  {
-    name: "React",
-    progress: 74,
-    score: 81,
-    questions: 95,
-    color: "purple",
-  },
-  {
-    name: "Node.js",
-    progress: 68,
-    score: 76,
-    questions: 80,
-    color: "blue",
-  },
-  {
-    name: "MongoDB",
-    progress: 61,
-    score: 72,
-    questions: 65,
-    color: "violet",
-  },
-  {
-    name: "SQL",
-    progress: 79,
-    score: 84,
-    questions: 90,
-    color: "indigo",
-  },
-  {
-    name: "DSA",
-    progress: 52,
-    score: 65,
-    questions: 70,
-    color: "purple",
-  },
-];
-
-const recentActivities = [
-  {
-    icon: MessageCircle,
-    title: "AI Chat Session",
-    description:
-      "Discussed React Hooks with AI StudyMate",
-    time: "20 minutes ago",
-    type: "AI Chat",
-  },
-  {
-    icon: FileText,
-    title: "PDF Summary Created",
-    description:
-      "JavaScript Interview Questions.pdf",
-    time: "2 hours ago",
-    type: "PDF",
-  },
-  {
-    icon: BookOpen,
-    title: "Notes Updated",
-    description:
-      "Added notes about MongoDB Aggregation",
-    time: "Yesterday",
-    type: "Notes",
-  },
-  {
-    icon: BriefcaseBusiness,
-    title: "Placement Practice",
-    description:
-      "Completed JavaScript technical questions",
-    time: "Yesterday",
-    type: "Placement",
-  },
-  {
-    icon: Mic,
-    title: "Voice Note Recorded",
-    description:
-      "React Interview Revision",
-    time: "2 days ago",
-    type: "Voice Note",
-  },
-];
-
-const achievements = [
-  {
-    icon: Flame,
-    title: "7 Day Streak",
-    description:
-      "Studied for 7 consecutive days",
-    unlocked: true,
-  },
-  {
-    icon: BookOpen,
-    title: "Note Master",
-    description:
-      "Created 25 study notes",
-    unlocked: true,
-  },
-  {
-    icon: Brain,
-    title: "AI Explorer",
-    description:
-      "Completed 50 AI conversations",
-    unlocked: true,
-  },
-  {
-    icon: Trophy,
-    title: "Placement Ready",
-    description:
-      "Complete 100 placement questions",
-    unlocked: false,
-  },
-];
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/+$/, "");
 
 /* =====================================================
    MAIN COMPONENT
 ===================================================== */
 
 function Progress() {
-  const [period, setPeriod] =
-    useState("Week");
+  const [period, setPeriod] = useState("Week");
+  const [dashboard, setDashboard] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [apiError, setApiError] = useState("");
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState(auth?.currentUser || null);
 
-  const overallProgress = 76;
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
 
-  const totalStudyHours =
-    weeklyStudyData.reduce(
-      (total, item) =>
-        total + item.hours,
-      0
-    );
+  const loadDashboard = async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setApiError("");
+    try {
+      if (!currentUser) {
+        setDashboard(null);
+        setApiError("Please sign in to view your personal learning progress.");
+        return;
+      }
+      const token = await currentUser.getIdToken();
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const response = await fetch(
+        `${API_BASE_URL}/api/learning-analytics/dashboard?period=${encodeURIComponent(period)}&timezone=${encodeURIComponent(timeZone)}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || `Progress API failed (${response.status}).`);
+      }
+      setDashboard(result);
+    } catch (error) {
+      console.error("Learning analytics error:", error);
+      setApiError(error.message || "Unable to load progress. Check backend and Firebase authentication.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
 
-  const averageHours =
-    (
-      totalStudyHours /
-      weeklyStudyData.length
-    ).toFixed(1);
+  useEffect(() => {
+    if (!authReady) return;
+    if (!currentUser) {
+      setDashboard(null);
+      setApiError("Please sign in to view your personal learning progress.");
+      setLoading(false);
+      return;
+    }
+    loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, authReady, currentUser]);
 
-  const highestStudyDay =
-    weeklyStudyData.reduce(
-      (highest, current) =>
-        current.hours >
-        highest.hours
-          ? current
-          : highest
-    );
+  const stats = dashboard?.stats || {};
+  const weeklyStudyData = (dashboard?.weeklyActivity || []).map((item, index) => ({
+    key: item.key || item.date || `bucket-${index}`,
+    date: item.date || item.key || "",
+    day: item.label || item.date || `Day ${index + 1}`,
+    summaryLabel: period === "Month" && item.date
+      ? new Date(`${item.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      : (item.label || item.date || `Day ${index + 1}`),
+    count: Math.max(0, Number(item.count || 0)),
+  }));
+  const subjects = dashboard?.subjects || [];
+  const recentActivities = (dashboard?.recentActivities || []).map((item) => {
+    const iconMap = {
+      ai_chat: MessageCircle,
+      note: BookOpen,
+      voice_note: Mic,
+      pdf_summary: FileText,
+      planner: CalendarDays,
+      placement: BriefcaseBusiness,
+    };
+    const typeLabels = {
+      ai_chat: "AI Chat",
+      note: "Notes",
+      voice_note: "Voice Note",
+      pdf_summary: "PDF Summary",
+      planner: "Study Planner",
+      placement: "Placement",
+    };
+    const date = item.occurredAt ? new Date(item.occurredAt) : null;
+    const time = date && !Number.isNaN(date.getTime())
+      ? date.toLocaleString()
+      : "Date unavailable";
+    return {
+      ...item,
+      icon: iconMap[item.type] || Activity,
+      type: typeLabels[item.type] || item.type || "Activity",
+      time,
+    };
+  });
+  const achievements = [
+    { icon: Flame, title: "Activity Starter", description: "Record your first learning activity", unlocked: Number(stats.totalActivities || 0) >= 1 },
+    { icon: BookOpen, title: "Note Master", description: "Create 25 study notes", unlocked: Number(stats.notesCreated || 0) >= 25 },
+    { icon: Brain, title: "AI Explorer", description: "Complete 50 AI conversations", unlocked: Number(stats.aiConversations || 0) >= 50 },
+    { icon: Trophy, title: "Placement Ready", description: "Complete 100 placement activities", unlocked: Number(stats.placementActivities || 0) >= 100 },
+  ];
 
-  const completedGoals = 18;
-  const totalGoals = 24;
+  const moduleInsights = [
+    {
+      title: "Notes & Knowledge",
+      icon: BookOpen,
+      summary: "Saved study notes and their organization",
+      metrics: [
+        { label: "Notes saved", value: Number(stats.notesCreated || 0).toLocaleString() },
+        { label: "Words saved", value: Number(stats.totalNoteWords || 0).toLocaleString() },
+        { label: "Pinned notes", value: Number(stats.pinnedNotes || 0).toLocaleString() },
+        { label: "Favourite notes", value: Number(stats.favoriteNotes || 0).toLocaleString() },
+      ],
+    },
+    {
+      title: "AI Chat",
+      icon: MessageCircle,
+      summary: "Conversation sessions and saved messages",
+      metrics: [
+        { label: "Conversations", value: Number(stats.aiConversations || 0).toLocaleString() },
+        { label: "All messages", value: Number(stats.chatMessages || 0).toLocaleString() },
+        { label: "Your messages", value: Number(stats.userMessages || 0).toLocaleString() },
+        { label: "AI replies", value: Number(stats.assistantMessages || 0).toLocaleString() },
+      ],
+    },
+    {
+      title: "PDF Summary",
+      icon: FileText,
+      summary: "PDF processing and successfully summarized pages",
+      metrics: [
+        { label: "All PDFs", value: Number(stats.pdfSummaries || 0).toLocaleString() },
+        { label: "Completed", value: Number(stats.completedPdfSummaries || 0).toLocaleString() },
+        { label: "Processing / failed", value: `${Number(stats.processingPdfSummaries || 0)} / ${Number(stats.failedPdfSummaries || 0)}` },
+        { label: "Completed PDF pages", value: Number(stats.totalPagesStudied || 0).toLocaleString() },
+        { label: "Uploaded file size", value: `${Number(stats.pdfStorageMB || 0).toLocaleString()} MB` },
+      ],
+    },
+    {
+      title: "Voice Notes",
+      icon: Mic,
+      summary: "Recordings, transcripts, summaries and listening activity",
+      metrics: [
+        { label: "Recordings", value: Number(stats.voiceNotes || 0).toLocaleString() },
+        { label: "Completed / failed", value: `${Number(stats.completedVoiceNotes || 0)} / ${Number(stats.failedVoiceNotes || 0)}` },
+        { label: "With transcripts", value: Number(stats.voiceTranscripts || 0).toLocaleString() },
+        { label: "With summaries", value: Number(stats.voiceSummaries || 0).toLocaleString() },
+        { label: "Recorded / listened", value: `${Number(stats.voiceMinutesRecorded || 0)} / ${Number(stats.voiceMinutesListened || 0)} min` },
+      ],
+    },
+    {
+      title: "Study Planner",
+      icon: CalendarDays,
+      summary: "Task completion, planning time, priorities and upcoming work",
+      metrics: [
+        { label: "Completed / total", value: `${Number(stats.completedPlannerTasks || 0)} / ${Number(stats.plannerTasks || 0)}` },
+        { label: "Pending / missed", value: `${Number(stats.pendingPlannerTasks || 0)} / ${Number(stats.missedPlannerTasks || 0)}` },
+        { label: "Upcoming tasks", value: Number(stats.upcomingPlannerTasks || 0).toLocaleString() },
+        { label: "Completion rate", value: `${Number(stats.plannerCompletionRate || 0)}%` },
+        { label: "Scheduled / completed", value: `${Number(stats.scheduledStudyMinutes || 0)} / ${Number(stats.completedPlannedMinutes || 0)} min` },
+        { label: "High / medium / low", value: `${Number(stats.highPriorityTasks || 0)} / ${Number(stats.mediumPriorityTasks || 0)} / ${Number(stats.lowPriorityTasks || 0)}` },
+      ],
+    },
+    {
+      title: "Placement Preparation",
+      icon: BriefcaseBusiness,
+      summary: "Resume analysis, tests, interview practice and recorded answers",
+      metrics: [
+        { label: "Placement records", value: Number(stats.placementActivities || 0).toLocaleString() },
+        { label: "Resume records", value: Number(stats.resumesAnalyzed || 0).toLocaleString() },
+        { label: "Tests completed", value: Number(stats.placementTestsCompleted || 0).toLocaleString() },
+        { label: "Interviews completed", value: Number(stats.placementInterviewsCompleted || 0).toLocaleString() },
+        { label: "Questions attempted", value: Number(stats.questionsAttempted || 0).toLocaleString() },
+        { label: "Correct / wrong", value: `${Number(stats.correctAnswers || 0)} / ${Number(stats.wrongAnswers || 0)}` },
+        { label: "Accuracy", value: Number(stats.questionsAttempted || 0) > 0 ? `${Number(stats.placementAccuracy || 0)}%` : "—" },
+        { label: "Average test score", value: stats.averagePlacementScore == null ? "—" : `${Number(stats.averagePlacementScore)}%` },
+        { label: "Average interview rating", value: stats.averageInterviewRating == null ? "—" : `${Number(stats.averageInterviewRating)}/10` },
+      ],
+    },
+  ];
 
-  const goalProgress = Math.round(
-    (completedGoals /
-      totalGoals) *
-      100
+  const overallProgress = Number(stats.overallProgress || 0);
+
+  const totalPeriodActivities = weeklyStudyData.reduce(
+    (total, item) => total + item.count,
+    0
   );
+  const averageActivities = weeklyStudyData.length
+    ? (totalPeriodActivities / weeklyStudyData.length).toFixed(1)
+    : "0.0";
+  const maxDailyActivities = Math.max(1, ...weeklyStudyData.map((item) => item.count));
+  const highestStudyDay = totalPeriodActivities > 0
+    ? weeklyStudyData.reduce((highest, current) => current.count > highest.count ? current : highest)
+    : { day: "—", summaryLabel: "—", key: "—", count: 0 };
 
-  const strongestSubject =
-    useMemo(() => {
-      return subjects.reduce(
-        (best, current) =>
-          current.score >
-          best.score
-            ? current
-            : best
-      );
-    }, []);
+  const completedGoals = Number(stats.completedPlannerTasks || 0);
+  const totalGoals = Number(stats.plannerTasks || 0);
 
-  const weakestSubject =
-    useMemo(() => {
-      return subjects.reduce(
-        (weakest, current) =>
-          current.score <
-          weakest.score
-            ? current
-            : weakest
-      );
-    }, []);
+  const goalProgress = totalGoals > 0
+    ? Math.min(100, Math.round((completedGoals / totalGoals) * 100))
+    : 0;
+
+  const subjectMetric = (subject) => Number(subject?.score ?? subject?.progress ?? 0);
+  const strongestSubject = useMemo(
+    () => subjects.length
+      ? subjects.reduce((best, current) => subjectMetric(current) > subjectMetric(best) ? current : best)
+      : { name: "No subject data yet", subject: "No subject data yet", score: null, progress: 0 },
+    [subjects]
+  );
+  const weakestSubject = useMemo(
+    () => subjects.length
+      ? subjects.reduce((weakest, current) => subjectMetric(current) < subjectMetric(weakest) ? current : weakest)
+      : { name: "No subject data yet", subject: "No subject data yet", score: null, progress: 0 },
+    [subjects]
+  );
+  const strongestMetric = subjectMetric(strongestSubject);
+  const weakestMetric = subjectMetric(weakestSubject);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+
+      {apiError && (
+        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <p className="font-bold">Progress data could not be loaded</p>
+          <p className="mt-1">{apiError}</p>
+          <p className="mt-1 text-xs">Check that the backend route is registered and you are signed in.</p>
+        </div>
+      )}
+
+      {loading && (
+        <div className="mb-5 flex items-center gap-3 rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm font-semibold text-indigo-700">
+          <LoaderCircle size={18} className="animate-spin" /> Connecting to your account and loading saved progress...
+        </div>
+      )}
 
       {/* =================================================
           HEADER
@@ -317,6 +344,14 @@ function Progress() {
           ))}
 
         </div>
+        <button
+          onClick={() => loadDashboard(true)}
+          disabled={loading || refreshing}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 shadow-sm transition hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          Refresh
+        </button>
 
       </motion.div>
 
@@ -350,7 +385,7 @@ function Progress() {
               <div>
 
                 <p className="text-sm font-medium text-indigo-100">
-                  Overall Learning Progress
+                  Study Planner Completion Rate
                 </p>
 
                 <div className="mt-1 flex items-end gap-2">
@@ -363,7 +398,7 @@ function Progress() {
                     <ArrowUpRight
                       size={13}
                     />
-                    12%
+                    Live
                   </span>
 
                 </div>
@@ -398,8 +433,7 @@ function Progress() {
             </div>
 
             <p className="mt-3 text-xs text-indigo-100">
-              You are making good progress. Keep your
-              study consistency to reach your goals.
+              This percentage is calculated from your saved study tasks marked Completed. Other learning modules are summarized separately below.
             </p>
 
           </div>
@@ -413,7 +447,7 @@ function Progress() {
               <div>
 
                 <p className="text-xs text-indigo-100">
-                  Weekly Goal
+                  Study Planner
                 </p>
 
                 <p className="mt-1 text-xl font-black">
@@ -441,7 +475,7 @@ function Progress() {
             </div>
 
             <p className="mt-2 text-[10px] text-indigo-100">
-              {goalProgress}% of your weekly goals completed
+              {goalProgress}% of all saved study tasks completed
             </p>
 
           </div>
@@ -455,42 +489,67 @@ function Progress() {
       ================================================= */}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-
-        <ProgressStat
-          icon={Clock3}
-          title="Study Time"
-          value={`${totalStudyHours.toFixed(
-            1
-          )}h`}
-          change="+18%"
-          positive
-        />
-
-        <ProgressStat
-          icon={BookOpen}
-          title="Notes Created"
-          value="28"
-          change="+6"
-          positive
-        />
-
-        <ProgressStat
-          icon={MessageCircle}
-          title="AI Conversations"
-          value="64"
-          change="+14%"
-          positive
-        />
-
-        <ProgressStat
-          icon={BriefcaseBusiness}
-          title="Placement Score"
-          value="78%"
-          change="+9%"
-          positive
-        />
-
+        <ProgressStat icon={Clock3} title="Completed Planned Time" value={`${(Number(stats.completedPlannedMinutes || 0) / 60).toFixed(1)}h`} change="Completed planner slots" positive />
+        <ProgressStat icon={BookOpen} title="Notes Created" value={stats.notesCreated || 0} change={`${stats.totalNoteWords || 0} saved words`} positive />
+        <ProgressStat icon={MessageCircle} title="AI Conversations" value={stats.aiConversations || 0} change={`${stats.chatMessages || 0} saved messages`} positive />
+        <ProgressStat icon={FileText} title="PDF Summaries" value={`${stats.completedPdfSummaries || 0}/${stats.pdfSummaries || 0}`} change={`${stats.totalPagesStudied || 0} pages processed`} positive />
+        <ProgressStat icon={Mic} title="Voice Notes" value={stats.voiceNotes || 0} change={`${stats.voiceMinutesRecorded || 0} min recorded`} positive />
+        <ProgressStat icon={CalendarDays} title="Planner Tasks" value={`${stats.completedPlannerTasks || 0}/${stats.plannerTasks || 0}`} change={`${stats.pendingPlannerTasks || 0} pending · ${stats.missedPlannerTasks || 0} missed`} positive />
+        <ProgressStat icon={Target} title="Average Test Score" value={stats.averagePlacementScore == null ? "—" : `${stats.averagePlacementScore}%`} change={`${stats.placementTestsCompleted || 0} tests completed`} positive />
+        <ProgressStat icon={CheckCircle2} title="Tasks Completion" value={`${stats.plannerCompletionRate || 0}%`} change={`${stats.upcomingPlannerTasks || 0} upcoming tasks`} positive />
       </div>
+
+      <p className="mt-3 text-xs leading-5 text-slate-500">
+        The summary cards and module breakdown show all-time saved records. The Week / Month / Year selector changes the activity chart and selected-period summary.
+      </p>
+
+      {/* =================================================
+          DETAILED MODULE BREAKDOWN
+      ================================================= */}
+
+      <motion.section
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <BarChart3 size={21} />
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Database Overview</p>
+            <h2 className="mt-1 text-xl font-black text-slate-900">Detailed Module Breakdown</h2>
+            <p className="mt-1 text-sm text-slate-500">Counts and metrics are calculated from records belonging to your signed-in account.</p>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {moduleInsights.map((module) => {
+            const Icon = module.icon;
+            return (
+              <div key={module.title} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
+                    <Icon size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-slate-800">{module.title}</h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">{module.summary}</p>
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  {module.metrics.map((metric) => (
+                    <div key={metric.label} className="rounded-xl border border-slate-100 bg-white px-3 py-2.5">
+                      <p className="text-[10px] font-semibold leading-4 text-slate-500">{metric.label}</p>
+                      <p className="mt-1 break-words text-sm font-black tabular-nums text-slate-800">{metric.value}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </motion.section>
 
       {/* =================================================
           CHART + DAILY SUMMARY
@@ -520,11 +579,11 @@ function Progress() {
             <div>
 
               <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                Study Activity
+                Learning Activity
               </p>
 
               <h2 className="mt-1 text-xl font-black text-slate-900">
-                Weekly Study Hours
+                {period === "Week" ? "Daily activity · 7 days" : period === "Month" ? "Daily activity · 30 days" : "Monthly activity · 12 months"}
               </h2>
 
             </div>
@@ -546,18 +605,14 @@ function Progress() {
             {weeklyStudyData.map(
               (item, index) => {
 
-                const height =
-                  (item.hours /
-                    6) *
-                  100;
-
-                const isHighest =
-                  item.day ===
-                  highestStudyDay.day;
+                const height = item.count > 0
+                  ? Math.max(4, (item.count / maxDailyActivities) * 100)
+                  : 0;
+                const isHighest = item.count > 0 && item.key === highestStudyDay.key && item.count === highestStudyDay.count;
 
                 return (
                   <div
-                    key={item.day}
+                    key={item.key}
                     className="flex h-full flex-1 flex-col items-center justify-end"
                   >
 
@@ -566,7 +621,7 @@ function Progress() {
                       {isHighest && (
 
                         <span className="absolute bottom-[calc(100%-30px)] mb-2 rounded-lg bg-slate-900 px-2 py-1 text-[9px] font-bold text-white">
-                          {item.hours}h
+                          {item.count} activities
                         </span>
 
                       )}
@@ -632,7 +687,7 @@ function Progress() {
               </p>
 
               <h2 className="mt-1 text-xl font-black text-slate-900">
-                Your Study Week
+                Your Selected Period
               </h2>
 
             </div>
@@ -648,20 +703,20 @@ function Progress() {
 
             <SummaryRow
               icon={Clock3}
-              title="Average daily study"
-              value={`${averageHours} hrs`}
+              title={period === "Year" ? "Average monthly activity" : "Average daily activity"}
+              value={`${averageActivities}`}
             />
 
             <SummaryRow
               icon={CalendarDays}
-              title="Most productive day"
-              value={highestStudyDay.day}
+              title="Most active day"
+              value={highestStudyDay.summaryLabel || highestStudyDay.day}
             />
 
             <SummaryRow
               icon={Flame}
               title="Current streak"
-              value="7 days"
+              value={`${stats.currentStreak || 0} days`}
             />
 
             <SummaryRow
@@ -688,9 +743,9 @@ function Progress() {
                 </p>
 
                 <p className="mt-1 text-[10px] leading-5 text-indigo-600">
-                  You studied more than your average on{" "}
-                  {highestStudyDay.day}. Try maintaining
-                  this consistency.
+                  {highestStudyDay.day === "—"
+                    ? "Your saved learning activities will appear here as you use AI Chat, Notes, PDFs, Voice Notes, Study Planner, and Placement."
+                    : `Your highest recorded activity was ${period === "Year" ? "in" : "on"} ${highestStudyDay.summaryLabel || highestStudyDay.day}. Keep building a consistent learning habit.`}
                 </p>
 
               </div>
@@ -745,15 +800,12 @@ function Progress() {
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 
-          {subjects.map(
-            (subject) => (
-              <SubjectCard
-                key={subject.name}
-                subject={
-                  subject
-                }
-              />
-            )
+          {subjects.length ? subjects.map((subject) => (
+            <SubjectCard key={subject.subject || subject.name} subject={{ ...subject, name: subject.subject || subject.name, questions: subject.questionsPracticed ?? subject.questions ?? 0 }} />
+          )) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-400 sm:col-span-2 lg:col-span-3">
+              No subject data yet. Create Study Planner tasks by subject, or save practice scores, to build subject-wise progress.
+            </div>
           )}
 
         </div>
@@ -797,7 +849,7 @@ function Progress() {
               </p>
 
               <h2 className="mt-1 text-lg font-black text-slate-900">
-                {strongestSubject.name}
+                {strongestSubject.subject || strongestSubject.name}
               </h2>
 
             </div>
@@ -809,11 +861,11 @@ function Progress() {
             <div>
 
               <p className="text-xs text-slate-500">
-                Current score
+                {strongestSubject.score == null ? "Task completion" : "Saved practice score"}
               </p>
 
               <p className="mt-1 text-3xl font-black text-emerald-600">
-                {strongestSubject.score}%
+                {Math.round(strongestMetric)}%
               </p>
 
             </div>
@@ -829,7 +881,7 @@ function Progress() {
 
             <div
               style={{
-                width: `${strongestSubject.score}%`,
+                width: `${Math.max(0, Math.min(100, strongestMetric))}%`,
               }}
               className="h-full rounded-full bg-emerald-500"
             />
@@ -869,7 +921,7 @@ function Progress() {
               </p>
 
               <h2 className="mt-1 text-lg font-black text-slate-900">
-                {weakestSubject.name}
+                {weakestSubject.subject || weakestSubject.name}
               </h2>
 
             </div>
@@ -881,11 +933,11 @@ function Progress() {
             <div>
 
               <p className="text-xs text-slate-500">
-                Current score
+                {weakestSubject.score == null ? "Task completion" : "Saved practice score"}
               </p>
 
               <p className="mt-1 text-3xl font-black text-amber-600">
-                {weakestSubject.score}%
+                {Math.round(weakestMetric)}%
               </p>
 
             </div>
@@ -901,7 +953,7 @@ function Progress() {
 
             <div
               style={{
-                width: `${weakestSubject.score}%`,
+                width: `${Math.max(0, Math.min(100, weakestMetric))}%`,
               }}
               className="h-full rounded-full bg-amber-500"
             />
@@ -909,8 +961,7 @@ function Progress() {
           </div>
 
           <p className="mt-3 text-[10px] text-amber-700">
-            Spend more study time practicing{" "}
-            {weakestSubject.name}.
+            Spend more time on {weakestSubject.subject || weakestSubject.name}; this is your lowest recorded subject metric.
           </p>
 
         </motion.section>
@@ -964,7 +1015,7 @@ function Progress() {
 
         <div className="mt-5 divide-y divide-slate-100">
 
-          {recentActivities.map(
+          {recentActivities.length ? recentActivities.map(
             (activity) => {
 
               const Icon =
@@ -972,9 +1023,7 @@ function Progress() {
 
               return (
                 <div
-                  key={
-                    activity.title
-                  }
+                  key={activity.id || `${activity.type}-${activity.title}-${activity.time}`}
                   className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
                 >
 
@@ -1013,6 +1062,10 @@ function Progress() {
                 </div>
               );
             }
+          ) : (
+            <div className="py-8 text-center text-sm text-slate-400">
+              No recent activities found. Use your StudyMate modules and refresh this page.
+            </div>
           )}
 
         </div>
@@ -1124,14 +1177,13 @@ function Progress() {
               </div>
 
               <h2 className="mt-2 text-lg font-black text-slate-900">
-                Focus more on {weakestSubject.name}
+                Focus more on {weakestSubject.subject || weakestSubject.name}
               </h2>
 
               <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500">
-                Your current performance in{" "}
-                {weakestSubject.name} is{" "}
-                {weakestSubject.score}%. AI StudyMate recommends
-                spending your next few study sessions on this subject.
+                {subjects.length
+                  ? `${weakestSubject.subject || weakestSubject.name} has the lowest recorded ${weakestSubject.score == null ? "task completion rate" : "practice score"} (${Math.round(weakestMetric)}%). Review pending tasks or practise this subject next.`
+                  : "Create study tasks or complete placement practice to receive recommendations based on saved data."}
               </p>
 
             </div>
@@ -1151,6 +1203,12 @@ function Progress() {
         </div>
 
       </motion.section>
+
+      {dashboard?.notice && (
+        <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[11px] leading-5 text-slate-500">
+          {dashboard.notice}
+        </p>
+      )}
 
     </div>
   );
@@ -1277,15 +1335,13 @@ function SubjectCard({
           </h3>
 
           <p className="mt-1 text-[10px] text-slate-400">
-            {subject.questions} questions practiced
+            {subject.questions || 0} questions practiced{subject.totalTasks ? ` · ${subject.completedTasks || 0}/${subject.totalTasks} tasks done` : ""}
           </p>
 
         </div>
 
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-xs font-black text-indigo-600">
-
-          {subject.score}%
-
+          {subject.score == null ? `${Math.round(Number(subject.progress || 0))}%` : `${Math.round(Number(subject.score || 0))}%`}
         </div>
 
       </div>
@@ -1293,7 +1349,7 @@ function SubjectCard({
       <div className="mt-4 flex items-center justify-between">
 
         <span className="text-[10px] font-semibold text-slate-400">
-          Progress
+          {subject.score == null ? "Task completion" : "Task completion · score shown above"}
         </span>
 
         <span className="text-[10px] font-bold text-indigo-600">

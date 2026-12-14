@@ -1,0 +1,784 @@
+/* =========================================================
+   AI StudyMate Theme  –  visual only, no behaviour changes
+   ========================================================= */
+
+/* ---------- 1. THEME VARIABLES ---------- */
+:root,
+[data-theme="dark"] {
+  --bg-start: #120a2b;
+  --bg-end: #2a1263;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-strong: rgba(255, 255, 255, 0.10);
+  --border: rgba(167, 139, 250, 0.35);
+  --primary: #8b5cf6;
+  --primary-hover: #a78bfa;
+  --primary-contrast: #ffffff;
+  --accent: #a78bfa;
+  --heading: #ffffff;
+  --text: #d4cbf0;
+  --muted: #a79fc7;
+  --glow: rgba(139, 92, 246, 0.55);
+  --shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  --input-bg: rgba(255, 255, 255, 0.07);
+  --nav-surface: rgba(18, 10, 43, 0.78);
+  --panel-solid: #1b103d;
+
+  /* Sync legacy index.css tokens */
+  --page-bg: #120a2b;
+  --surface-soft: rgba(255, 255, 255, 0.09);
+  --text-primary: #ffffff;
+  --text-secondary: #d4cbf0;
+  --brand: #8b5cf6;
+  --brand-bright: #a78bfa;
+  --nav-bg: rgba(18, 10, 43, 0.78);
+
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-start: #f6f3ff;
+  --bg-end: #ebe4ff;
+  --surface: #ffffff;
+  --surface-strong: #f3eeff;
+  --border: rgba(124, 58, 237, 0.25);
+  --primary: #7c3aed;
+  --primary-hover: #6d28d9;
+  --primary-contrast: #ffffff;
+  --accent: #7c3aed;
+  --heading: #1e1236;
+  --text: #4b3f72;
+  --muted: #7a6fa0;
+  --glow: rgba(124, 58, 237, 0.25);
+  --shadow: 0 10px 30px rgba(76, 29, 149, 0.12);
+  --input-bg: #ffffff;
+  --nav-surface: rgba(246, 243, 255, 0.85);
+  --panel-solid: #ffffff;
+
+  /* Sync legacy index.css tokens */
+  --page-bg: #f6f3ff;
+  --surface-soft: #f3eeff;
+  --text-primary: #1e1236;
+  --text-secondary: #4b3f72;
+  --brand: #7c3aed;
+  --brand-bright: #6d28d9;
+  --nav-bg: rgba(246, 243, 255, 0.85);
+
+  color-scheme: light;
+}
+
+/* ---------- 2. RESPONSIVE FONT SIZES (bigger + readable) ---------- */
+:root {
+  --fs-body: clamp(1.0625rem, 0.98rem + 0.35vw, 1.25rem);   /* 17px → 20px */
+  --fs-small: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);      /* 15px → 17px */
+  --fs-h1: clamp(2.5rem, 1.6rem + 4.5vw, 5rem);             /* 40px → 80px */
+  --fs-h2: clamp(2rem, 1.4rem + 2.6vw, 3.25rem);            /* 32px → 52px */
+  --fs-h3: clamp(1.4rem, 1.15rem + 1.1vw, 2rem);            /* 22px → 32px */
+  --fs-btn: clamp(1.0625rem, 1rem + 0.3vw, 1.2rem);
+  --fs-nav: clamp(1rem, 0.95rem + 0.25vw, 1.15rem);
+}
+
+/* ---------- 3. BASE ---------- */
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: var(--fs-body);
+  line-height: 1.65;
+  color: var(--text);
+  background: linear-gradient(135deg, var(--bg-start), var(--bg-end)) fixed;
+  transition: background 0.4s ease, color 0.3s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  h1, h2, h3, h4 {
+    color: var(--heading);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  h1 { font-size: var(--fs-h1); }
+  h2 { font-size: var(--fs-h2); }
+  h3 { font-size: var(--fs-h3); }
+  p, li, label, td, th { font-size: var(--fs-body); }
+  small, .small, .muted { font-size: var(--fs-small); color: var(--muted); }
+  a { color: var(--accent); transition: color 0.2s; }
+  a:hover { color: var(--primary-hover); }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    width: 100%;
+    font-family: inherit;
+    font-size: var(--fs-body);
+    color: var(--heading);
+    background: var(--input-bg);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    min-height: 48px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th, td {
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  th { color: var(--heading); }
+}
+
+/* Gradient accent word, e.g. <span class="accent">Smarter</span> */
+.accent,
+.highlight,
+.brand-gradient-text {
+  background: linear-gradient(90deg, #8b5cf6, #c4a8ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ---------- 4. NAVBAR & HEADERS ---------- */
+.public-navbar,
+header.sticky,
+header.fixed {
+  background: var(--nav-surface) !important;
+  border-color: var(--border) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.public-navbar nav a,
+.navbar a,
+.nav-link {
+  font-size: var(--fs-nav);
+  font-weight: 500;
+  color: var(--heading);
+  padding: 0.55rem 1.2rem;
+  border-radius: 999px;
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s;
+}
+
+.public-navbar nav a:hover,
+.navbar a:hover,
+.nav-link:hover {
+  background: var(--surface-strong);
+  color: var(--primary-hover);
+}
+
+.public-navbar nav a.active,
+.navbar a.active,
+.nav-link.active {
+  background: var(--primary);
+  color: var(--primary-contrast);
+}
+
+/* Mobile navbar dropdown */
+[data-theme="dark"] .public-navbar > div.md\:hidden {
+  background: var(--panel-solid) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .public-navbar > div.md\:hidden {
+  background: #ffffff !important;
+  border-color: var(--border) !important;
+}
+
+/* Student Bottom Navigation */
+[data-theme="dark"] nav.fixed.bottom-0 {
+  background: rgba(18, 10, 43, 0.92) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] nav.fixed.bottom-0 {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: var(--border) !important;
+}
+
+/* Admin Sidebar */
+[data-theme="dark"] aside.fixed {
+  background: rgba(18, 10, 43, 0.95) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] aside.fixed {
+  background: #ffffff !important;
+  border-color: var(--border) !important;
+}
+
+/* ---------- 5. BUTTONS ---------- */
+.btn,
+button[type="submit"],
+input[type="submit"],
+input[type="button"],
+.btn-primary,
+.btn-outline,
+.btn-secondary,
+.btn-login,
+.btn-demo,
+.btn-register {
+  font-family: inherit;
+  font-size: var(--fs-btn);
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0.8rem 1.8rem;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.2s, background 0.2s;
+}
+
+/* Ensure main hero/action CTA links also meet 48px touch target & responsive font */
+.hero-section a[href="/register"],
+.hero-section a[href="#features"],
+section button:not(.theme-toggle):not([aria-label*="password"]):not([class*="p-1"]):not([class*="p-2"]):not([class*="h-7"]):not([class*="h-8"]):not([class*="h-9"]):not([class*="h-10"]) {
+  min-height: 48px;
+}
+
+.btn-primary,
+button[type="submit"],
+input[type="submit"],
+.btn-register,
+a[class*="from-indigo-600"][class*="to-purple-600"],
+button[class*="from-indigo-600"][class*="to-purple-600"] {
+  background: linear-gradient(135deg, var(--primary), #6d28d9) !important;
+  color: var(--primary-contrast) !important;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 24px var(--glow) !important;
+}
+
+.btn-primary:hover,
+button[type="submit"]:hover,
+input[type="submit"]:hover,
+.btn-register:hover,
+a[class*="from-indigo-600"][class*="to-purple-600"]:hover,
+button[class*="from-indigo-600"][class*="to-purple-600"]:hover {
+  background: linear-gradient(135deg, var(--primary-hover), var(--primary)) !important;
+  transform: translateY(-2px);
+}
+
+.btn-outline,
+.btn-secondary,
+.btn-login,
+.btn-demo {
+  background: transparent;
+  color: var(--heading);
+  border: 1.5px solid var(--border);
+}
+
+.btn-outline:hover,
+.btn-secondary:hover,
+.btn-login:hover,
+.btn-demo:hover {
+  background: var(--surface-strong);
+  border-color: var(--primary);
+}
+
+/* Keep white buttons inside purple CTA/Welcome banners high contrast */
+:root[data-theme="dark"] a.bg-white.text-indigo-700,
+:root[data-theme="dark"] button.bg-white.text-indigo-700,
+:root[data-theme="light"] a.bg-white.text-indigo-700,
+:root[data-theme="light"] button.bg-white.text-indigo-700 {
+  background-color: #ffffff !important;
+  color: #5b21b6 !important;
+  min-height: 48px;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- 6. BADGE ---------- */
+.badge,
+.tagline,
+.hero-badge,
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.2rem;
+  border-radius: 999px;
+  background: var(--surface-strong) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--heading) !important;
+  font-size: var(--fs-small);
+  font-weight: 500;
+}
+
+/* ---------- 7. HERO & LANDING SECTIONS ---------- */
+.hero-section {
+  position: relative;
+  min-height: 720px;
+  padding-top: clamp(6.5rem, 10vw, 8.5rem);
+  background:
+    radial-gradient(circle at 78% 28%, var(--glow), transparent 28rem),
+    transparent !important;
+}
+
+.hero-heading {
+  font-size: var(--fs-h1) !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.03em;
+  color: var(--heading) !important;
+}
+
+.hero-copy {
+  font-size: var(--fs-body) !important;
+  line-height: 1.65 !important;
+  color: var(--text) !important;
+}
+
+.hero p,
+.hero-section p.hero-copy {
+  max-width: 38ch;
+  color: var(--text);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+/* Let body's purple gradient show through outer page wrappers */
+#root > div.min-h-screen {
+  background: transparent !important;
+}
+
+[data-theme="dark"] section.bg-white,
+[data-theme="dark"] section.bg-slate-50,
+[data-theme="dark"] section.bg-indigo-50 {
+  background: transparent !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] section.bg-white,
+[data-theme="light"] section.bg-slate-50,
+[data-theme="light"] section.bg-indigo-50 {
+  background: rgba(255, 255, 255, 0.38) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="dark"] footer.bg-white {
+  background: rgba(18, 10, 43, 0.65) !important;
+  border-color: var(--border) !important;
+  backdrop-filter: blur(12px);
+}
+
+[data-theme="light"] footer.bg-white {
+  background: rgba(255, 255, 255, 0.68) !important;
+  border-color: var(--border) !important;
+  backdrop-filter: blur(12px);
+}
+
+/* StudentExperience showcase section (#about) */
+[data-theme="dark"] section#about {
+  background: rgba(18, 10, 43, 0.45) !important;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+[data-theme="light"] section#about {
+  background: linear-gradient(135deg, #1e1236, #2a1263) !important;
+  color: #ffffff;
+}
+
+[data-theme="light"] section#about h2,
+[data-theme="light"] section#about h3 {
+  color: #ffffff !important;
+}
+
+[data-theme="light"] section#about p {
+  color: #d4cbf0;
+}
+
+[class*="from-indigo-"][class*="text-white"] h1,
+[class*="from-indigo-"][class*="text-white"] h2,
+[class*="from-indigo-"][class*="text-white"] h3,
+[class*="from-purple-"][class*="text-white"] h1,
+[class*="from-purple-"][class*="text-white"] h2,
+[class*="from-purple-"][class*="text-white"] h3 {
+  color: #ffffff !important;
+}
+
+/* Responsive bigger headings and body text on public sections */
+main section h2 {
+  font-size: var(--fs-h2);
+  line-height: 1.15;
+}
+
+main section p:not(.text-xs):not(.text-sm) {
+  font-size: var(--fs-body);
+}
+
+/* ---------- 8. CARDS & SURFACES ---------- */
+.card,
+.feature-card,
+.panel,
+.box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: clamp(1.1rem, 2.5vw, 2rem);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.card:hover,
+.feature-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--primary);
+}
+
+/* Theme-aware cards across Tailwind pages */
+[data-theme="dark"] .rounded-3xl.bg-white,
+[data-theme="dark"] .rounded-2xl.bg-white,
+[data-theme="dark"] [class*="bg-white/80"],
+[data-theme="dark"] [class*="bg-white/90"] {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  box-shadow: var(--shadow) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+[data-theme="light"] .rounded-3xl.bg-white,
+[data-theme="light"] .rounded-2xl.bg-white {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+/* Text colors across both dark and light purple themes */
+[data-theme="dark"] .text-slate-950,
+[data-theme="dark"] .text-slate-900,
+[data-theme="dark"] .text-slate-800,
+[data-theme="dark"] .text-slate-700 {
+  color: var(--heading) !important;
+}
+
+[data-theme="dark"] .text-slate-600 {
+  color: var(--text) !important;
+}
+
+[data-theme="dark"] .text-slate-500,
+[data-theme="dark"] .text-slate-400 {
+  color: var(--muted) !important;
+}
+
+[data-theme="light"] .text-slate-950,
+[data-theme="light"] .text-slate-900,
+[data-theme="light"] .text-slate-800 {
+  color: var(--heading) !important;
+}
+
+[data-theme="light"] .text-slate-700,
+[data-theme="light"] .text-slate-600 {
+  color: var(--text) !important;
+}
+
+[data-theme="light"] .text-slate-500,
+[data-theme="light"] .text-slate-400 {
+  color: var(--muted) !important;
+}
+
+/* Accent purple text & soft icon tiles */
+[data-theme="dark"] .text-indigo-600,
+[data-theme="dark"] .text-indigo-700,
+[data-theme="dark"] .text-purple-600 {
+  color: var(--accent) !important;
+}
+
+[data-theme="light"] .text-indigo-600,
+[data-theme="light"] .text-indigo-700,
+[data-theme="light"] .text-purple-600 {
+  color: var(--accent) !important;
+}
+
+[data-theme="dark"] .bg-indigo-50,
+[data-theme="dark"] .bg-indigo-100,
+[data-theme="dark"] .bg-purple-50,
+[data-theme="dark"] .bg-purple-100 {
+  background-color: var(--surface-strong) !important;
+}
+
+/* Glowing "Today's Plan" style card */
+.plan-card {
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 35px var(--glow), inset 0 0 20px rgba(139, 92, 246, 0.12);
+  transform: rotate(-3deg);
+}
+
+/* Feature icon tiles */
+.feature-icon,
+.icon-box {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 1.8rem;
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1.25rem;
+}
+
+/* Chat bubble helpers */
+.msg-user {
+  background: var(--primary);
+  color: #ffffff;
+  border-radius: 18px 18px 4px 18px;
+  padding: 0.8rem 1.1rem;
+}
+
+.msg-bot {
+  background: var(--surface-strong);
+  color: var(--heading);
+  border: 1px solid var(--border);
+  border-radius: 18px 18px 18px 4px;
+  padding: 0.8rem 1.1rem;
+}
+
+/* ---------- 9. FORMS (look only – validation untouched) ---------- */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select,
+textarea {
+  color: var(--heading);
+  background-color: var(--input-bg);
+  border-color: var(--border);
+  min-height: 48px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 4px var(--glow) !important;
+}
+
+label {
+  color: var(--heading);
+  font-weight: 600;
+}
+
+/* Keep existing error styling readable on both themes */
+.error,
+.invalid-feedback,
+.error-message {
+  color: #ff6b81;
+  font-size: var(--fs-small);
+}
+
+.success,
+.valid-feedback {
+  color: #34d399;
+  font-size: var(--fs-small);
+}
+
+/* ---------- 10. DEDICATED STUDENT PAGE STYLESHEETS (Notes / PDF / Voice) ---------- */
+[data-theme="dark"] .notes-page,
+[data-theme="dark"] .pdf-page,
+[data-theme="dark"] .voice-notes-page,
+[data-theme="light"] .notes-page,
+[data-theme="light"] .pdf-page,
+[data-theme="light"] .voice-notes-page {
+  background: transparent;
+  color: var(--text);
+}
+
+[data-theme="dark"] .notes-title-area h1,
+[data-theme="dark"] .pdf-header h1,
+[data-theme="dark"] .voice-page-header h1,
+[data-theme="dark"] .note-detail-header h2,
+[data-theme="dark"] .detail-file h2,
+[data-theme="dark"] .detail-title-section h2,
+[data-theme="dark"] .stat-card strong,
+[data-theme="dark"] .pdf-stat-card strong,
+[data-theme="dark"] .voice-stat-card strong,
+[data-theme="dark"] .note-list-title,
+[data-theme="dark"] .pdf-item-info strong,
+[data-theme="dark"] .note-list-content strong,
+[data-theme="dark"] .markdown-note h1,
+[data-theme="dark"] .markdown-note h2,
+[data-theme="dark"] .markdown-note h3,
+[data-theme="dark"] .modal-header h2 {
+  color: var(--heading);
+}
+
+[data-theme="dark"] .notes-title-area p,
+[data-theme="dark"] .pdf-header p,
+[data-theme="dark"] .voice-page-header p,
+[data-theme="dark"] .stat-card span,
+[data-theme="dark"] .voice-stat-card span,
+[data-theme="dark"] .note-list-info p,
+[data-theme="dark"] .detail-meta,
+[data-theme="dark"] .markdown-note p,
+[data-theme="dark"] .markdown-note li {
+  color: var(--text);
+}
+
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .notes-sidebar,
+[data-theme="dark"] .note-detail,
+[data-theme="dark"] .note-modal,
+[data-theme="dark"] .pdf-stat-card,
+[data-theme="dark"] .upload-card,
+[data-theme="dark"] .pdf-library,
+[data-theme="dark"] .pdf-item,
+[data-theme="dark"] .summary-card,
+[data-theme="dark"] .detail-actions button,
+[data-theme="dark"] .voice-stat-card,
+[data-theme="dark"] .voice-library,
+[data-theme="dark"] .voice-list-item,
+[data-theme="dark"] .voice-detail,
+[data-theme="dark"] .recording-status,
+[data-theme="dark"] .audio-player-box,
+[data-theme="dark"] .action {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+
+[data-theme="dark"] .notes-search,
+[data-theme="dark"] .voice-search,
+[data-theme="dark"] .category-list button,
+[data-theme="dark"] .voice-categories button,
+[data-theme="dark"] .note-list-item:hover,
+[data-theme="dark"] .note-list-item.active,
+[data-theme="dark"] .pdf-item:hover,
+[data-theme="dark"] .pdf-item.active,
+[data-theme="dark"] .voice-list-item:hover,
+[data-theme="dark"] .voice-list-item.active {
+  background: var(--surface-strong);
+  border-color: var(--border);
+  color: var(--heading);
+}
+
+/* ---------- 11. THEME TOGGLE BUTTON ---------- */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 36px;
+  padding: 0;
+  min-height: 0;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1.5px solid var(--border);
+  color: var(--heading);
+  font-size: 1.15rem;
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.2s, background 0.2s;
+}
+
+.theme-toggle:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.theme-toggle .icon-sun {
+  display: none;
+}
+
+.theme-toggle .icon-moon {
+  display: inline;
+}
+
+[data-theme="light"] .theme-toggle .icon-sun {
+  display: inline;
+}
+
+[data-theme="light"] .theme-toggle .icon-moon {
+  display: none;
+}
+
+/* ---------- 12. RESPONSIVE LAYOUT ---------- */
+@media (max-width: 992px) {
+  .plan-card {
+    transform: none;
+  }
+}
+
+@media (max-width: 768px) {
+  body {
+    font-size: 1.125rem; /* never smaller than 18px on phones */
+  }
+  .public-navbar nav a,
+  .navbar a,
+  .nav-link {
+    font-size: 1.1rem;
+    padding: 0.75rem 1rem;
+  }
+  .hero-actions .btn,
+  .hero-actions button,
+  .hero-actions a {
+    width: 100%;
+  }
+  .feature-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .card,
+  .feature-card,
+  .panel {
+    padding: 1.25rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-heading,
+  h1.hero-heading {
+    font-size: 2.4rem !important;
+  }
+  main section h2 {
+    font-size: 1.9rem;
+  }
+  .feature-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  .btn,
+  .btn-primary,
+  .btn-outline,
+  .btn-secondary,
+  button[type="submit"],
+  input[type="submit"] {
+    width: 100%;
+  }
+}
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
